@@ -21,7 +21,7 @@ use std::{
     path::{Path, PathBuf},
     process::Stdio,
     sync::Arc,
-    time::{Duration, Instant, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::{
     io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt},
@@ -58,6 +58,12 @@ struct SaveJob {
     error: Option<String>,
 }
 
+struct HlsSession {
+    dir: PathBuf,
+    child: tokio::process::Child,
+    last_access: Instant,
+}
+
 struct AppState {
     api: Api,
     port: u16,
@@ -70,6 +76,23 @@ struct AppState {
     probe_cache: RwLock<HashMap<String, Value>>,
     save_jobs: RwLock<HashMap<String, SaveJob>>,
     last_activity: RwLock<HashMap<String, Instant>>,
+    hls_sessions: RwLock<HashMap<String, HlsSession>>,
+}
+
+#[derive(Deserialize)]
+struct HlsStartBody {
+    #[serde(rename = "sourceType")]
+    source_type: Option<String>,
+    #[serde(rename = "infoHash")]
+    info_hash: Option<String>,
+    #[serde(rename = "fileIndex")]
+    file_index: Option<usize>,
+    filename: Option<String>,
+    #[serde(rename = "audioTrack")]
+    audio_track: Option<usize>,
+    start: Option<f64>,
+    #[serde(rename = "previousSessionId")]
+    previous_session_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -1348,6 +1371,202 @@ async fn audio_onset(
     Json(json!({ "firstAudioSec": first_audio_sec })).into_response()
 }
 
+// --- REAL-TIME HLS STREAMING (100% compatible with iOS Safari, Android Chrome, Smart TVs) ---
+
+async fn cleanup_hls_session(st: &AppState, session_id: &str) {
+    if let Some(mut sess) = st.hls_sessions.write().await.remove(session_id) {
+        let _ = sess.child.kill().await;
+        let _ = tokio::fs::remove_dir_all(&sess.dir).await;
+    }
+}
+
+async fn start_hls_session(
+    State(st): State<Arc<AppState>>,
+    Json(body): Json<HlsStartBody>,
+) -> impl IntoResponse {
+    if let Some(prev) = body.previous_session_id.as_deref() {
+        if !prev.is_empty() {
+            cleanup_hls_session(&st, prev).await;
+        }
+    }
+
+    let is_local = body.source_type.as_deref() == Some("local");
+    let (input, filename, cache_key) = if is_local {
+        let Some(fname) = body.filename.as_deref() else {
+            return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Falta filename" }))).into_response();
+        };
+        let Some((safe, full)) = resolve_saved_path(&st.saved_dir, fname) else {
+            return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Nombre inválido" }))).into_response();
+        };
+        if !full.exists() {
+            return (StatusCode::NOT_FOUND, Json(json!({ "error": "Archivo local no encontrado" }))).into_response();
+        }
+        (full.to_string_lossy().to_string(), safe.clone(), format!("local:{}", safe))
+    } else if let Some(hash) = body.info_hash.as_deref() {
+        let lower = hash.to_ascii_lowercase();
+        let file_idx = body.file_index.unwrap_or(0);
+        let Some(id) = parse_hash_id(&lower) else {
+            return (StatusCode::BAD_REQUEST, Json(json!({ "error": "InfoHash inválido" }))).into_response();
+        };
+        let Ok(details) = st.api.api_torrent_details(id) else {
+            return (StatusCode::NOT_FOUND, Json(json!({ "error": "Torrent no disponible" }))).into_response();
+        };
+        let Some(fmeta) = details.files.as_ref().and_then(|f| f.get(file_idx)) else {
+            return (StatusCode::NOT_FOUND, Json(json!({ "error": "Archivo no encontrado" }))).into_response();
+        };
+        st.last_activity.write().await.insert(lower.clone(), Instant::now());
+        (
+            format!("http://127.0.0.1:{}/api/torrents/{}/stream/{}", st.port, lower, file_idx),
+            fmeta.name.clone(),
+            format!("{}:{}", lower, file_idx),
+        )
+    } else {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Falta fuente multimedia" }))).into_response();
+    };
+
+    let video_codec = probe_media_source(&st, &cache_key, &input, &filename)
+        .await
+        .ok()
+        .and_then(|v| v.get("video").and_then(|vv| vv.get("codec")).and_then(|c| c.as_str()).map(|s| s.to_string()))
+        .unwrap_or_default();
+
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let session_id = format!("hls_{}", ts);
+    let hls_dir = std::env::temp_dir().join("trocotv-hls").join(&session_id);
+    if let Err(e) = tokio::fs::create_dir_all(&hls_dir).await {
+        return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response();
+    }
+
+    let playlist_path = hls_dir.join("index.m3u8");
+    let seg_pattern = hls_dir.join("seg_%05d.ts");
+    let start_sec = body.start.unwrap_or(0.0).max(0.0);
+    let audio_track = body.audio_track.unwrap_or(0);
+
+    let mut cmd = Command::new(&st.ffmpeg_bin);
+    cmd.args(["-hide_banner", "-loglevel", "error"]);
+    if start_sec > 0.0 {
+        cmd.args(["-noaccurate_seek", "-ss", &format!("{}", start_sec)]);
+    }
+    cmd.args(["-i", &input, "-map", "0:v:0", "-map", &format!("0:a:{}?", audio_track)]);
+
+    // For universal mobile compatibility (iOS Safari + Android):
+    // Copy H.264 directly (0% CPU); transcode HEVC/AV1/other to ultrafast H.264
+    if video_codec == "h264" {
+        cmd.args(["-c:v", "copy"]);
+    } else {
+        cmd.args([
+            "-c:v", "libx264",
+            "-preset", "ultrafast",
+            "-tune", "zerolatency",
+            "-crf", "24",
+            "-vf", "scale='min(1280,iw)':-2",
+            "-pix_fmt", "yuv420p",
+            "-profile:v", "main",
+            "-level", "4.0",
+        ]);
+    }
+
+    cmd.args([
+        "-c:a", "aac",
+        "-ac", "2",
+        "-b:a", "160k",
+        "-af", "aresample=async=1",
+        "-max_muxing_queue_size", "1024",
+        "-f", "hls",
+        "-hls_time", "4",
+        "-hls_list_size", "10",
+        "-hls_flags", "delete_segments+append_list+independent_segments",
+        "-hls_segment_filename", &seg_pattern.to_string_lossy(),
+        &playlist_path.to_string_lossy(),
+    ]);
+    cmd.stdout(Stdio::null()).stderr(Stdio::null()).kill_on_drop(true);
+
+    let child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            let _ = tokio::fs::remove_dir_all(&hls_dir).await;
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": format!("FFmpeg HLS error: {}", e) }))).into_response();
+        }
+    };
+
+    st.hls_sessions.write().await.insert(
+        session_id.clone(),
+        HlsSession {
+            dir: hls_dir.clone(),
+            child,
+            last_access: Instant::now(),
+        },
+    );
+
+    // Wait up to 15 seconds for first HLS segment & playlist to be ready
+    for _ in 0..50 {
+        if playlist_path.exists() {
+            if let Ok(content) = tokio::fs::read_to_string(&playlist_path).await {
+                if content.contains(".ts") {
+                    break;
+                }
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+
+    Json(json!({
+        "ok": true,
+        "sessionId": session_id,
+        "playlistUrl": format!("/api/hls/{}/index.m3u8", session_id)
+    }))
+    .into_response()
+}
+
+async fn serve_hls_file(
+    State(st): State<Arc<AppState>>,
+    AxumPath((session_id, file_name)): AxumPath<(String, String)>,
+) -> Response {
+    let safe_file = Path::new(&file_name).file_name().and_then(|n| n.to_str()).unwrap_or("");
+    if safe_file.is_empty() || (!safe_file.ends_with(".m3u8") && !safe_file.ends_with(".ts")) {
+        return (StatusCode::BAD_REQUEST, "Archivo HLS inválido").into_response();
+    }
+
+    let dir = {
+        let mut map = st.hls_sessions.write().await;
+        if let Some(sess) = map.get_mut(&session_id) {
+            sess.last_access = Instant::now();
+            sess.dir.clone()
+        } else {
+            return (StatusCode::NOT_FOUND, "Sesión HLS expirada").into_response();
+        }
+    };
+
+    let full_path = dir.join(safe_file);
+    match tokio::fs::read(&full_path).await {
+        Ok(bytes) => {
+            let ct = if safe_file.ends_with(".m3u8") {
+                "application/vnd.apple.mpegurl"
+            } else {
+                "video/mp2t"
+            };
+            Response::builder()
+                .status(StatusCode::OK)
+                .header(header::CONTENT_TYPE, ct)
+                .header(header::CACHE_CONTROL, "no-store")
+                .body(Body::from(bytes))
+                .unwrap()
+        }
+        Err(_) => (StatusCode::NOT_FOUND, "Segmento HLS aún no disponible").into_response(),
+    }
+}
+
+async fn stop_hls_session(
+    State(st): State<Arc<AppState>>,
+    AxumPath(session_id): AxumPath<String>,
+) -> impl IntoResponse {
+    cleanup_hls_session(&st, &session_id).await;
+    Json(json!({ "ok": true }))
+}
+
 // --- DLNA ROUTES ---
 
 async fn dlna_devices(State(st): State<Arc<AppState>>) -> impl IntoResponse {
@@ -1496,7 +1715,31 @@ async fn main() {
         probe_cache: RwLock::new(HashMap::new()),
         save_jobs: RwLock::new(HashMap::new()),
         last_activity: RwLock::new(HashMap::new()),
+        hls_sessions: RwLock::new(HashMap::new()),
     });
+
+    // Background HLS idle reaper (cleans up HLS temp segments after 5 min idle)
+    {
+        let hls_reaper = state.clone();
+        tokio::spawn(async move {
+            let ttl = Duration::from_secs(300);
+            loop {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                let now = Instant::now();
+                let expired: Vec<String> = hls_reaper
+                    .hls_sessions
+                    .read()
+                    .await
+                    .iter()
+                    .filter(|(_, s)| now.duration_since(s.last_access) > ttl)
+                    .map(|(id, _)| id.clone())
+                    .collect();
+                for id in expired {
+                    cleanup_hls_session(&hls_reaper, &id).await;
+                }
+            }
+        });
+    }
 
     // Low-disk mode idle torrent reaper (auto-cleans cache after IDLE_TTL_MINUTES)
     if low_disk_mode && idle_ttl_minutes > 0 {
@@ -1555,6 +1798,9 @@ async fn main() {
         .route("/api/archive/movies", get(catalog::get_archive_movies))
         .route("/api/archive/stream/:identifier", get(catalog::get_archive_stream))
         .route("/api/audio-onset", get(audio_onset))
+        .route("/api/hls/start", post(start_hls_session))
+        .route("/api/hls/:sessionId/:fileName", get(serve_hls_file))
+        .route("/api/hls/:sessionId", delete(stop_hls_session))
         .route("/api/dlna/devices", get(dlna_devices))
         .route("/api/dlna/cast", post(dlna_cast_handler))
         .route("/api/dlna/control", post(dlna_control_handler))

@@ -63,6 +63,8 @@ const state = {
   probe: null,
   isTranscoded: false,
   videoMode: 'copy',
+  hlsInstance: null,
+  hlsSessionId: null,
   audioTrackIndex: 0,
   seekOffset: 0,
   duration: 0,
@@ -184,6 +186,7 @@ const els = {
   loadingPeersText: document.getElementById('loadingPeersText'),
   mediaStage: document.getElementById('mediaStage'),
   videoPlayer: document.getElementById('videoPlayer'),
+  bigPlayBtn: document.getElementById('bigPlayBtn'),
   probeOverlay: document.getElementById('probeOverlay'),
   probeOverlayText: document.getElementById('probeOverlayText'),
   videoTopOverlay: document.getElementById('videoTopOverlay'),
@@ -2186,7 +2189,24 @@ function renderFileList(t) {
   }
 }
 
+const IS_MOBILE_OR_SAFARI =
+  /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent) ||
+  (/Safari/i.test(navigator.userAgent) && !/Chrome|Chromium|Edg/i.test(navigator.userAgent));
+
+function destroyHlsClient(stopServer = true) {
+  if (state.hlsInstance) {
+    try { state.hlsInstance.destroy(); } catch { /* ignore */ }
+    state.hlsInstance = null;
+  }
+  if (stopServer && state.hlsSessionId) {
+    const id = state.hlsSessionId;
+    state.hlsSessionId = null;
+    fetch(`/api/hls/${encodeURIComponent(id)}`, { method: 'DELETE', keepalive: true }).catch(() => {});
+  }
+}
+
 function stopMedia() {
+  destroyHlsClient(true);
   clearActiveSubtitles();
   state.probe = null;
   state.isTranscoded = false;
@@ -2197,6 +2217,7 @@ function stopMedia() {
   state.activeSubChoice = '';
   state.subtitleOffsetSec = 0;
   if (els.subOffsetResetBtn) els.subOffsetResetBtn.textContent = '0.0s';
+  els.bigPlayBtn?.classList.add('hidden');
 
   els.videoPlayer.pause();
   els.videoPlayer.removeAttribute('src');
@@ -2225,7 +2246,7 @@ function getEffectiveDuration() {
   return Number.isFinite(els.videoPlayer.duration) ? els.videoPlayer.duration : 0;
 }
 
-function startVideoPlayback({ startSec = 0, audioTrack = state.audioTrackIndex, videoMode = state.videoMode } = {}) {
+async function startVideoPlayback({ startSec = 0, audioTrack = state.audioTrackIndex, videoMode = state.videoMode } = {}) {
   const isLocal = state.playbackSource === 'local' && state.localFilename;
   const t = state.currentTorrent;
   if (!isLocal && (!t || state.selectedFileIndex === null)) return;
@@ -2233,6 +2254,71 @@ function startVideoPlayback({ startSec = 0, audioTrack = state.audioTrackIndex, 
   state.seekOffset = Math.max(0, Math.floor(startSec));
   state.audioTrackIndex = audioTrack;
   state.videoMode = videoMode;
+
+  const dur = getEffectiveDuration();
+  if (dur > 0) {
+    els.seekRange.max = String(Math.floor(dur));
+    els.seekRange.value = String(state.seekOffset);
+    els.seekCurrentTime.textContent = formatTime(state.seekOffset);
+    els.seekTotalTime.textContent = formatTime(dur);
+  }
+
+  // Use real-time HLS on mobile / Safari (iOS Safari cannot play chunked fMP4!)
+  const useHls = state.isTranscoded && (IS_MOBILE_OR_SAFARI || videoMode === 'hls');
+
+  if (useHls) {
+    const prevId = state.hlsSessionId;
+    destroyHlsClient(false);
+    els.probeOverlay.classList.remove('hidden');
+    els.probeOverlayText.textContent = 'Preparando stream HLS compatible con móvil...';
+    els.streamModeBadge.textContent = 'HLS Móvil';
+
+    try {
+      const res = await fetch('/api/hls/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sourceType: isLocal ? 'local' : 'torrent',
+          infoHash: state.currentHash,
+          fileIndex: state.selectedFileIndex,
+          filename: state.localFilename,
+          audioTrack,
+          start: state.seekOffset,
+          previousSessionId: prevId
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.playlistUrl) throw new Error(data.error || 'Error iniciando HLS');
+      state.hlsSessionId = data.sessionId;
+
+      if (els.videoPlayer.canPlayType('application/vnd.apple.mpegurl')) {
+        // Native HLS (iOS Safari / macOS Safari)
+        els.videoPlayer.src = data.playlistUrl;
+      } else if (window.Hls && window.Hls.isSupported()) {
+        // Android Chrome / Desktop MSE
+        const hls = new window.Hls({ lowLatencyMode: false, backBufferLength: 30 });
+        hls.loadSource(data.playlistUrl);
+        hls.attachMedia(els.videoPlayer);
+        state.hlsInstance = hls;
+      } else {
+        els.videoPlayer.src = data.playlistUrl;
+      }
+
+      els.videoPlayer.playbackRate = Number(els.speedSelect.value) || 1;
+      els.videoPlayer.play().catch(() => {
+        els.bigPlayBtn?.classList.remove('hidden');
+      });
+    } catch (err) {
+      showToast(`❌ ${err.message}`);
+    } finally {
+      els.probeOverlay.classList.add('hidden');
+    }
+
+    if (state.activeSubChoice) activateSubtitleChoice(state.activeSubChoice);
+    return;
+  }
+
+  destroyHlsClient(true);
 
   let src;
   if (state.isTranscoded) {
@@ -2252,14 +2338,6 @@ function startVideoPlayback({ startSec = 0, audioTrack = state.audioTrackIndex, 
     els.streamModeBadge.textContent = isLocal ? 'Local Directo' : 'Directo';
   }
 
-  const dur = getEffectiveDuration();
-  if (dur > 0) {
-    els.seekRange.max = String(Math.floor(dur));
-    els.seekRange.value = String(state.seekOffset);
-    els.seekCurrentTime.textContent = formatTime(state.seekOffset);
-    els.seekTotalTime.textContent = formatTime(dur);
-  }
-
   els.videoPlayer.src = src;
   els.videoPlayer.playbackRate = Number(els.speedSelect.value) || 1;
   if (!state.isTranscoded && startSec > 0) {
@@ -2267,7 +2345,9 @@ function startVideoPlayback({ startSec = 0, audioTrack = state.audioTrackIndex, 
       els.videoPlayer.currentTime = startSec;
     }, { once: true });
   }
-  els.videoPlayer.play().catch(() => {});
+  els.videoPlayer.play().catch(() => {
+    els.bigPlayBtn?.classList.remove('hidden');
+  });
 
   if (state.activeSubChoice) {
     activateSubtitleChoice(state.activeSubChoice);
@@ -2546,11 +2626,26 @@ function togglePlayPause() {
 
 function toggleFullscreen() {
   if (!document.fullscreenElement) {
-    els.mediaStage.requestFullscreen?.().catch(() => {});
+    if (els.mediaStage.requestFullscreen) {
+      els.mediaStage.requestFullscreen().catch(() => {
+        if (typeof els.videoPlayer.webkitEnterFullscreen === 'function') {
+          els.videoPlayer.webkitEnterFullscreen();
+        }
+      });
+    } else if (typeof els.videoPlayer.webkitEnterFullscreen === 'function') {
+      els.videoPlayer.webkitEnterFullscreen();
+    }
   } else {
     document.exitFullscreen?.().catch(() => {});
   }
 }
+
+els.bigPlayBtn?.addEventListener('click', () => {
+  els.bigPlayBtn.classList.add('hidden');
+  els.videoPlayer.play().catch(() => {});
+});
+
+window.addEventListener('beforeunload', () => destroyHlsClient(true));
 
 function seekToSeconds(targetSec) {
   const maxDur = getEffectiveDuration() || 999999;
@@ -2594,6 +2689,7 @@ els.volumeRange.addEventListener('input', (e) => {
 
 els.videoPlayer.addEventListener('play', () => {
   els.playPauseBtn.textContent = '⏸';
+  els.bigPlayBtn?.classList.add('hidden');
   showPlayerControlsTemporarily();
 });
 
