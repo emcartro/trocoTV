@@ -1,13 +1,17 @@
-# Dockerfile listo para Coolify (build context = raíz del repositorio trocoTV)
+# Dockerfile optimizado con caché de dependencias Cargo (context = raíz de trocoTV)
 FROM rust:slim-bookworm AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends pkg-config libssl-dev ca-certificates && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY server-rust/Cargo.toml server-rust/Cargo.lock* ./
-COPY server-rust/src ./src
 
-RUN cargo build --release
+# 1. Cachear dependencias compilando un main.rs temporal
+COPY server-rust/Cargo.toml server-rust/Cargo.lock* ./
+RUN mkdir src && echo "fn main() {}" > src/main.rs && cargo build --release && rm -rf src
+
+# 2. Compilar el código real (rápido si no cambiaron las dependencias)
+COPY server-rust/src ./src
+RUN touch src/main.rs && cargo build --release
 
 FROM debian:bookworm-slim
 
