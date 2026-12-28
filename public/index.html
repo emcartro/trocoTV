@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>trocoTV — Centro Multimedia Torrent</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Barra lateral estilo Stremio -->
+    <nav class="nav-rail" aria-label="Navegación principal">
+      <button type="button" class="nav-brand" id="navBrandBtn" title="trocoTV">
+        <span>▶</span>
+      </button>
+
+      <div class="nav-items">
+        <button type="button" class="nav-item active" data-view="discover" title="Descubrir catálogo">
+          <span class="nav-icon">🎬</span>
+          <span class="nav-label">Descubrir</span>
+        </button>
+        <button type="button" class="nav-item" data-view="library" title="Mi Biblioteca (Favoritos, Para ver, Vistas, Descargas)">
+          <span class="nav-icon">📚</span>
+          <span class="nav-label">Biblioteca</span>
+        </button>
+        <button type="button" class="nav-item" data-view="torrent" title="Abrir Magnet / .torrent">
+          <span class="nav-icon">🧲</span>
+          <span class="nav-label">Torrent</span>
+        </button>
+        <button type="button" class="nav-item" data-view="addons" title="Complementos Stremio">
+          <span class="nav-icon">🧩</span>
+          <span class="nav-label">Add-ons</span>
+        </button>
+        <button type="button" class="nav-item" data-view="settings" title="Opciones de idiomas y reproducción">
+          <span class="nav-icon">⚙️</span>
+          <span class="nav-label">Opciones</span>
+        </button>
+        <button type="button" class="nav-item hidden" id="navPlayerBtn" data-view="player" title="Reproductor activo">
+          <span class="nav-icon">📺</span>
+          <span class="nav-label">Reproductor</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Contenido principal -->
+    <div class="app-main">
+      <!-- Barra superior -->
+      <header class="topbar">
+        <form id="globalSearchForm" class="search-box">
+          <span class="search-icon">🔍</span>
+          <input
+            type="search"
+            id="globalSearchInput"
+            placeholder="Buscar películas, series, o pegar Magnet / InfoHash / URL .torrent..."
+            autocomplete="off"
+          />
+          <button type="submit" class="btn btn-primary btn-sm">Buscar</button>
+        </form>
+
+        <div class="topbar-actions">
+          <label class="btn btn-secondary btn-sm file-btn" title="Abrir archivo .torrent">
+            📂 .torrent
+            <input type="file" id="topFileInput" accept=".torrent" hidden />
+          </label>
+        </div>
+      </header>
+
+      <div id="activeTorrentsBar" class="active-bar hidden"></div>
+
+      <!-- VISTA 1: DESCUBRIR (Catálogo estilo Stremio) -->
+      <section id="discoverView" class="view-section">
+        <!-- Barra de filtros avanzados -->
+        <form id="catalogFilterForm" class="filter-bar">
+          <select id="filterType" class="select-input" title="Tipo">
+            <option value="all">Todo</option>
+            <option value="movie">Películas</option>
+            <option value="series">Series</option>
+          </select>
+
+          <select id="filterGenre" class="select-input" title="Género">
+            <option value="">Todos los géneros</option>
+            <option value="Action">Acción</option>
+            <option value="Adventure">Aventura</option>
+            <option value="Animation">Animación</option>
+            <option value="Biography">Biografía</option>
+            <option value="Comedy">Comedia</option>
+            <option value="Crime">Crimen</option>
+            <option value="Documentary">Documental</option>
+            <option value="Drama">Drama</option>
+            <option value="Family">Familia</option>
+            <option value="Fantasy">Fantasía</option>
+            <option value="History">Historia</option>
+            <option value="Horror">Terror</option>
+            <option value="Music">Música</option>
+            <option value="Mystery">Misterio</option>
+            <option value="Romance">Romance</option>
+            <option value="Sci-Fi">Ciencia Ficción</option>
+            <option value="Thriller">Suspenso</option>
+            <option value="War">Bélica</option>
+            <option value="Western">Western</option>
+          </select>
+
+          <input type="text" id="filterYear" class="filter-field sm" placeholder="Año (2024 o 2015-2025)" autocomplete="off" />
+          <input type="text" id="filterDirector" class="filter-field" placeholder="Director (ej. Nolan)" autocomplete="off" />
+          <input type="text" id="filterActor" class="filter-field" placeholder="Actor / Actriz" autocomplete="off" />
+          <input type="text" id="filterCountry" class="filter-field sm" placeholder="País (ej. España, EEUU)" autocomplete="off" />
+
+          <div class="filter-actions">
+            <button type="submit" class="btn btn-primary btn-sm">Filtrar</button>
+            <button type="button" id="resetFiltersBtn" class="btn btn-secondary btn-sm">Limpiar</button>
+          </div>
+        </form>
+
+        <!-- Resultados de búsqueda / filtros -->
+        <div id="searchResultsSection" class="catalog-section hidden">
+          <div class="section-header">
+            <h2 id="searchResultsTitle">Resultados de búsqueda</h2>
+            <button type="button" id="clearSearchBtn" class="btn btn-secondary btn-xs">✕ Limpiar</button>
+          </div>
+          <div id="searchResultsGrid" class="poster-grid"></div>
+        </div>
+
+        <!-- Seguir viendo -->
+        <div id="continueWatchingSection" class="catalog-section hidden">
+          <div class="section-header">
+            <h2>Seguir viendo</h2>
+            <button type="button" id="clearHistoryBtn" class="btn btn-secondary btn-xs">Limpiar historial</button>
+          </div>
+          <div id="continueWatchingRow" class="poster-row"></div>
+        </div>
+
+        <!-- Películas populares -->
+        <div class="catalog-section">
+          <div class="section-header">
+            <h2>Películas populares</h2>
+            <span class="section-badge">Cinemeta</span>
+          </div>
+          <div id="popularMoviesRow" class="poster-row">
+            <div class="row-loading"><div class="spinner"></div></div>
+          </div>
+        </div>
+
+        <!-- Series populares -->
+        <div class="catalog-section">
+          <div class="section-header">
+            <h2>Series populares</h2>
+            <span class="section-badge">Cinemeta</span>
+          </div>
+          <div id="popularSeriesRow" class="poster-row">
+            <div class="row-loading"><div class="spinner"></div></div>
+          </div>
+        </div>
+
+        <!-- Películas mejor valoradas -->
+        <div class="catalog-section">
+          <div class="section-header">
+            <h2>Mejor valoradas</h2>
+            <span class="section-badge">IMDb Top</span>
+          </div>
+          <div id="topMoviesRow" class="poster-row">
+            <div class="row-loading"><div class="spinner"></div></div>
+          </div>
+        </div>
+
+        <!-- Cine clásico de dominio público (Internet Archive) -->
+        <div class="catalog-section">
+          <div class="section-header">
+            <h2>Cine clásico (Dominio público)</h2>
+            <span class="section-badge">Internet Archive · 1 clic</span>
+          </div>
+          <div id="archiveMoviesRow" class="poster-row">
+            <div class="row-loading"><div class="spinner"></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VISTA 2: DETALLE DE PELÍCULA / SERIE (Estilo Stremio) -->
+      <section id="detailView" class="view-section hidden">
+        <div id="detailBackdrop" class="detail-backdrop"></div>
+        <div class="detail-content">
+          <button type="button" id="detailBackBtn" class="btn btn-secondary btn-sm detail-back">← Volver al catálogo</button>
+
+          <div class="detail-grid">
+            <!-- Columna izquierda: info + episodios -->
+            <div class="detail-info-col">
+              <div class="detail-hero">
+                <img id="detailPoster" class="detail-poster" alt="Poster" />
+                <div class="detail-meta">
+                  <h1 id="detailTitle">Cargando...</h1>
+                  <div id="detailSubmeta" class="detail-submeta"></div>
+                  <div class="detail-user-actions">
+                    <button type="button" id="detailFavBtn" class="btn btn-secondary btn-sm">☆ Favorito</button>
+                    <button type="button" id="detailWatchlistBtn" class="btn btn-secondary btn-sm">📌 Para ver</button>
+                    <button type="button" id="detailWatchedBtn" class="btn btn-secondary btn-sm">✓ Marcar vista</button>
+                  </div>
+                  <div id="detailGenres" class="genre-tags"></div>
+                  <p id="detailDescription" class="detail-desc"></p>
+                  <div id="detailCredits" class="detail-credits"></div>
+                </div>
+              </div>
+
+              <!-- Selector de temporadas y episodios (solo series) -->
+              <div id="episodesPanel" class="episodes-panel hidden">
+                <div class="episodes-header">
+                  <h3>Episodios</h3>
+                  <select id="seasonSelect" class="select-input"></select>
+                </div>
+                <div id="episodesList" class="episodes-list"></div>
+              </div>
+            </div>
+
+            <!-- Columna derecha: Streams de Add-ons + Magnet directo -->
+            <aside class="streams-panel">
+              <div class="streams-header">
+                <h3>Fuentes disponibles</h3>
+                <span id="streamsTargetLabel" class="muted small"></span>
+              </div>
+
+              <div class="connection-bar">
+                <div class="connection-row">
+                  <span id="connectionInfoBadge" class="conn-badge">📶 Conexión: Auto</span>
+                  <select id="connectionProfileSelect" class="select-input select-xs" title="Perfil de conexión">
+                    <option value="auto" selected>Auto (según red)</option>
+                    <option value="slow">Lenta (ideal 1 – 1.6 GB)</option>
+                    <option value="medium">Media (ideal 1 – 2.5 GB)</option>
+                    <option value="fast">Rápida (ideal 1 – 5 GB)</option>
+                    <option value="unlimited">Sin límite de peso</option>
+                  </select>
+                </div>
+
+                <div class="connection-row">
+                  <select id="streamSortSelect" class="select-input select-xs" style="flex:1" title="Orden de fuentes">
+                    <option value="recommended" selected>⚡ Conexión (~1 GB+ ligeras)</option>
+                    <option value="quality-seeders">💎 Calidad y luego seeders</option>
+                    <option value="seeders">👥 Más seeders primero</option>
+                    <option value="size-asc">💾 Menor peso primero</option>
+                    <option value="size-desc">💎 Mayor peso primero</option>
+                  </select>
+
+                  <select id="priorityLangSelect" class="select-input select-xs" title="Idioma prioritario">
+                    <option value="" selected>🌐 Idioma: Cualquiera</option>
+                    <option value="es">🇪🇸 Español / Latino / Dual</option>
+                    <option value="lat">🇲🇽 Latino</option>
+                    <option value="en">🇬🇧 Inglés</option>
+                    <option value="it">🇮🇹 Italiano</option>
+                    <option value="fr">🇫🇷 Francés</option>
+                    <option value="ja">🇯🇵 Japonés</option>
+                  </select>
+                </div>
+
+                <div class="exclude-row" id="excludeQualityRow">
+                  <span class="muted" style="font-size:0.72rem">Excluir:</span>
+                  <label class="exclude-chip"><input type="checkbox" value="cam" checked /> CAM/TS</label>
+                  <label class="exclude-chip"><input type="checkbox" value="4k" /> 4K</label>
+                  <label class="exclude-chip"><input type="checkbox" value="3d" checked /> 3D</label>
+                  <label class="exclude-chip"><input type="checkbox" value="sd" /> SD/480p</label>
+                  <label class="exclude-chip"><input type="checkbox" value="hdr" /> HDR/DV</label>
+                </div>
+              </div>
+
+              <div id="streamsList" class="streams-list"></div>
+
+              <div class="manual-stream-box">
+                <div class="muted small">¿Ya tienes un enlace Magnet o InfoHash?</div>
+                <form id="detailMagnetForm" class="inline-form">
+                  <input type="text" id="detailMagnetInput" placeholder="magnet:?xt=urn:btih:... o InfoHash" autocomplete="off" />
+                  <button type="submit" class="btn btn-primary btn-sm">Reproducir</button>
+                </form>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- VISTA 3: ABRIR TORRENT DIRECTO -->
+      <section id="torrentView" class="view-section hidden">
+        <div class="hero">
+          <h1>Abrir Torrent, Magnet o InfoHash</h1>
+          <p class="subtitle">
+            Reproducción 100% local con transcodificación FFmpeg de audio (AC3/EAC3/DTS → AAC), pistas múltiples y subtítulos embebidos.
+          </p>
+
+          <form id="heroForm" class="hero-form">
+            <input
+              type="text"
+              id="heroSourceInput"
+              placeholder="magnet:?xt=urn:btih:... o 73474d1db4f4a06bf949bd6e5b7fe8f6358752b4"
+              autocomplete="off"
+            />
+            <button type="submit" class="btn btn-primary btn-lg">Abrir Torrent</button>
+          </form>
+
+          <div id="dropZone" class="dropzone">
+            <div class="dropzone-icon">📂</div>
+            <div class="dropzone-title">Arrastra aquí tu archivo <strong>.torrent</strong></div>
+            <div class="dropzone-sub">o haz clic para seleccionarlo desde tu equipo</div>
+            <input type="file" id="heroFileInput" accept=".torrent" hidden />
+          </div>
+
+          <div class="examples">
+            <span>Prueba rápida (dominio público):</span>
+            <button type="button" class="chip" data-sample="08ada5a7a6183aae1e09d831df6748d566095a10">
+              🎬 Sintel (Blender Open Movie)
+            </button>
+            <button type="button" class="chip" data-sample="dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c">
+              🐰 Big Buck Bunny
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VISTA 4: COMPLEMENTOS (Protocolo Stremio manifest.json) -->
+      <section id="addonsView" class="view-section hidden">
+        <div class="addons-container">
+          <div class="addons-header">
+            <h1>Complementos (Protocolo Stremio)</h1>
+            <p class="subtitle">
+              Instala cualquier complemento compatible con el protocolo abierto de Stremio pegando la URL de su <code>manifest.json</code>. Los complementos se guardan localmente en tu navegador.
+            </p>
+          </div>
+
+          <form id="installAddonForm" class="hero-form">
+            <input
+              type="url"
+              id="addonUrlInput"
+              placeholder="https://.../manifest.json"
+              autocomplete="off"
+              required
+            />
+            <button type="submit" class="btn btn-primary">Instalar Add-on</button>
+          </form>
+
+          <div class="downloads-dir-bar" style="margin-bottom:16px">
+            <span class="muted small">📄 Archivo de manifests por defecto: <code>public/default-addons.json</code></span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" id="reloadDefaultAddonsBtn" class="btn btn-secondary btn-xs">🔄 Cargar default-addons.json</button>
+              <button type="button" id="exportAddonsBtn" class="btn btn-secondary btn-xs">⬇ Exportar JSON</button>
+              <label class="btn btn-secondary btn-xs" style="cursor:pointer">
+                ⬆ Importar JSON
+                <input type="file" id="importAddonsInput" accept=".json" hidden />
+              </label>
+            </div>
+          </div>
+
+          <div id="installedAddonsList" class="addons-list"></div>
+        </div>
+      </section>
+
+      <!-- VISTA 4B: MI BIBLIOTECA (Favoritos, Para ver, Vistas, Descargas locales) -->
+      <section id="libraryView" class="view-section hidden">
+        <div class="library-header">
+          <div>
+            <h1>Mi Biblioteca</h1>
+            <p class="subtitle" style="margin-bottom:0">Tus favoritos, lista para ver, historial de vistas y descargas guardadas en local.</p>
+          </div>
+          <div class="library-tabs" id="libraryTabs">
+            <button type="button" class="lib-tab active" data-lib-tab="favorites">⭐ Favoritos <span id="countFav" class="tab-count">0</span></button>
+            <button type="button" class="lib-tab" data-lib-tab="watchlist">📌 Para ver <span id="countWatchlist" class="tab-count">0</span></button>
+            <button type="button" class="lib-tab" data-lib-tab="watched">✓ Vistas <span id="countWatched" class="tab-count">0</span></button>
+            <button type="button" class="lib-tab" data-lib-tab="downloads">💾 Descargas locales <span id="countDownloads" class="tab-count">0</span></button>
+          </div>
+        </div>
+
+        <div id="libFavoritesPanel" class="lib-panel">
+          <div id="libFavoritesGrid" class="poster-grid"></div>
+        </div>
+
+        <div id="libWatchlistPanel" class="lib-panel hidden">
+          <div id="libWatchlistGrid" class="poster-grid"></div>
+        </div>
+
+        <div id="libWatchedPanel" class="lib-panel hidden">
+          <div id="libWatchedGrid" class="poster-grid"></div>
+        </div>
+
+        <div id="libDownloadsPanel" class="lib-panel hidden">
+          <div class="downloads-dir-bar">
+            <span class="muted small">📁 Carpeta local: <code id="savedDirPath">torrent-player/downloads</code></span>
+            <button type="button" id="refreshLibraryBtn" class="btn btn-secondary btn-xs">🔄 Actualizar</button>
+          </div>
+          <div id="activeSaveJobsList" class="save-jobs-list"></div>
+          <div id="localDownloadsList" class="downloads-list"></div>
+        </div>
+      </section>
+
+      <!-- VISTA 4C: OPCIONES (Idiomas de Audio y Subtítulos) -->
+      <section id="settingsView" class="view-section hidden">
+        <div class="addons-container">
+          <div class="addons-header">
+            <h1>⚙️ Opciones</h1>
+            <p class="subtitle">
+              Elige qué idiomas de <strong>audio</strong> y de <strong>subtítulos</strong> quieres ver en el reproductor y en OpenSubtitles. Si desmarcas todos, se mostrarán todos los idiomas disponibles.
+            </p>
+          </div>
+
+          <div class="settings-card">
+            <div class="settings-card-header">
+              <div>
+                <h3>🔊 Idiomas de Audio a mostrar</h3>
+                <p class="muted small">Filtra las pistas de audio del video y selecciona automáticamente la primera que coincida.</p>
+              </div>
+              <button type="button" id="audioLangAllBtn" class="btn btn-secondary btn-xs">Mostrar todos</button>
+            </div>
+            <div id="audioLangCheckboxes" class="lang-chips-grid">
+              <label class="lang-chip"><input type="checkbox" value="es" checked /> 🇪🇸 Español / Latino</label>
+              <label class="lang-chip"><input type="checkbox" value="en" checked /> 🇬🇧 Inglés</label>
+              <label class="lang-chip"><input type="checkbox" value="it" /> 🇮🇹 Italiano</label>
+              <label class="lang-chip"><input type="checkbox" value="fr" /> 🇫🇷 Francés</label>
+              <label class="lang-chip"><input type="checkbox" value="de" /> 🇩🇪 Alemán</label>
+              <label class="lang-chip"><input type="checkbox" value="pt" /> 🇵🇹 Portugués</label>
+              <label class="lang-chip"><input type="checkbox" value="ja" /> 🇯🇵 Japonés</label>
+              <label class="lang-chip"><input type="checkbox" value="ko" /> 🇰🇷 Coreano</label>
+            </div>
+          </div>
+
+          <div class="settings-card">
+            <div class="settings-card-header">
+              <div>
+                <h3>💬 Idiomas de Subtítulos a mostrar</h3>
+                <p class="muted small">Oculta los demás idiomas en archivos MKV con decenas de pistas y filtra OpenSubtitles.</p>
+              </div>
+              <button type="button" id="subLangAllBtn" class="btn btn-secondary btn-xs">Mostrar todos</button>
+            </div>
+            <div id="subLangCheckboxes" class="lang-chips-grid">
+              <label class="lang-chip"><input type="checkbox" value="es" checked /> 🇪🇸 Español / Latino</label>
+              <label class="lang-chip"><input type="checkbox" value="en" checked /> 🇬🇧 Inglés</label>
+              <label class="lang-chip"><input type="checkbox" value="it" /> 🇮🇹 Italiano</label>
+              <label class="lang-chip"><input type="checkbox" value="fr" /> 🇫🇷 Francés</label>
+              <label class="lang-chip"><input type="checkbox" value="de" /> 🇩🇪 Alemán</label>
+              <label class="lang-chip"><input type="checkbox" value="pt" /> 🇵🇹 Portugués</label>
+              <label class="lang-chip"><input type="checkbox" value="ja" /> 🇯🇵 Japonés</label>
+              <label class="lang-chip"><input type="checkbox" value="ko" /> 🇰🇷 Coreano</label>
+            </div>
+          </div>
+
+          <div class="settings-card">
+            <label class="lang-chip" style="border:none;background:transparent;padding:0">
+              <input type="checkbox" id="includeUnknownLangCb" checked />
+              <span>Mostrar también pistas sin etiqueta de idioma (<code>und</code>) cuando un archivo no especifique idioma</span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- VISTA 5: REPRODUCTOR CINEMATOGRÁFICO ESTILO STREMIO -->
+      <section id="playerView" class="view-section hidden">
+        <div class="player-layout">
+          <div class="player-main">
+            <!-- Estado de carga de metadatos -->
+            <div id="metadataLoading" class="stage-placeholder hidden">
+              <div class="spinner"></div>
+              <h3>Conectando con peers y descargando metadatos...</h3>
+              <p id="loadingHashText" class="muted"></p>
+              <p id="loadingPeersText" class="muted small">Peers conectados: 0</p>
+            </div>
+
+            <!-- Escenario del reproductor (soporta pantalla completa con controles personalizados) -->
+            <div id="mediaStage" class="media-stage hidden">
+              <video id="videoPlayer" playsinline preload="auto" crossorigin="anonymous"></video>
+
+              <!-- Overlay de análisis FFprobe -->
+              <div id="probeOverlay" class="probe-overlay hidden">
+                <div class="spinner"></div>
+                <span id="probeOverlayText">Analizando pistas de audio y subtítulos...</span>
+              </div>
+
+              <!-- Barra superior flotante sobre el video -->
+              <div id="videoTopOverlay" class="video-top-overlay">
+                <button type="button" id="playerBackBtn" class="overlay-btn" title="Volver">←</button>
+                <div class="overlay-title-wrap">
+                  <div id="overlayTitle" class="overlay-title">Cargando...</div>
+                  <div id="overlaySubmeta" class="overlay-submeta"></div>
+                </div>
+                <div class="overlay-pills">
+                  <button type="button" id="overlayCastBtn" class="overlay-btn" title="Enviar a cualquier TV (DLNA, Chromecast, AirPlay)">📺 TV</button>
+                  <span id="overlaySpeedPill" class="telemetry-pill">⬇ 0 B/s</span>
+                  <span id="overlayPeersPill" class="telemetry-pill">👥 0</span>
+                  <span id="streamModeBadge" class="mode-badge">FFmpeg AAC</span>
+                </div>
+              </div>
+
+              <!-- Controles flotantes inferiores sobre el video (funcionan en pantalla completa!) -->
+              <div id="videoBottomOverlay" class="video-bottom-overlay">
+                <div class="scrubber-row">
+                  <span id="seekCurrentTime" class="time-label">00:00</span>
+                  <input type="range" id="seekRange" class="seek-range" min="0" max="100" value="0" step="1" />
+                  <span id="seekTotalTime" class="time-label">00:00</span>
+                </div>
+
+                <div class="controls-row">
+                  <div class="controls-group">
+                    <button type="button" id="prevEpisodeBtn" class="overlay-btn hidden" title="Episodio anterior">⏮</button>
+                    <button type="button" id="playPauseBtn" class="overlay-btn primary-play" title="Reproducir / Pausar (Espacio)">▶</button>
+                    <button type="button" id="nextEpisodeBtn" class="overlay-btn hidden" title="Siguiente episodio">⏭</button>
+                    <button type="button" id="skipBackBtn" class="overlay-btn" title="Retroceder 15s (←)">-15s</button>
+                    <button type="button" id="skipForwardBtn" class="overlay-btn" title="Adelantar 15s (→)">+15s</button>
+                    <button type="button" id="muteBtn" class="overlay-btn" title="Silenciar (M)">🔊</button>
+                    <input type="range" id="volumeRange" class="volume-range" min="0" max="1" step="0.05" value="1" title="Volumen" />
+                  </div>
+
+                  <div class="controls-group right">
+                    <div id="audioTrackControls" class="hidden">
+                      <select id="audioTrackSelect" class="overlay-select" title="Pista de audio"></select>
+                    </div>
+
+                    <div id="subtitleControls" class="controls-group">
+                      <select id="subtitleSelect" class="overlay-select" title="Subtítulos">
+                        <option value="">💬 Subtítulos: Off</option>
+                      </select>
+                      <select id="subtitleSizeSelect" class="overlay-select" title="Tamaño de subtítulos">
+                        <option value="sub-sm">A Pequeño</option>
+                        <option value="sub-md" selected>A Normal</option>
+                        <option value="sub-lg">A Grande</option>
+                        <option value="sub-xl">A Muy grande</option>
+                        <option value="sub-xxl">A Gigante</option>
+                      </select>
+                      <div class="sub-sync-group" title="Sincronización de subtítulos (Teclas G / H)">
+                        <button type="button" id="subOffsetMinusBtn" class="overlay-btn sub-sync-btn" title="Adelantar subtítulos -0.5s (Tecla G)">-0.5s</button>
+                        <button type="button" id="subOffsetResetBtn" class="overlay-btn sub-sync-val" title="Restablecer sincronización a 0.0s">0.0s</button>
+                        <button type="button" id="subOffsetPlusBtn" class="overlay-btn sub-sync-btn" title="Atrasar subtítulos +0.5s (Tecla H)">+0.5s</button>
+                        <button type="button" id="subAutoSyncBtn" class="overlay-btn sub-sync-btn" title="Intentar sincronización automática con el inicio del audio">✨ Auto</button>
+                      </div>
+                      <button type="button" id="openSubModalBtn" class="overlay-btn sub-sync-btn" title="Buscar subtítulos online en OpenSubtitles">🌐 OpenSub</button>
+                      <label class="overlay-btn" title="Cargar archivo .srt o .vtt local">
+                        +SRT
+                        <input type="file" id="localSubInput" accept=".srt,.vtt" hidden />
+                      </label>
+                    </div>
+
+                    <select id="speedSelect" class="overlay-select" title="Velocidad">
+                      <option value="0.5">0.5x</option>
+                      <option value="0.75">0.75x</option>
+                      <option value="1" selected>1x</option>
+                      <option value="1.25">1.25x</option>
+                      <option value="1.5">1.5x</option>
+                      <option value="2">2x</option>
+                    </select>
+
+                    <button type="button" id="fullscreenBtn" class="overlay-btn" title="Pantalla completa (F)">⛶</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Otros tipos de archivo -->
+              <div id="audioWrapper" class="audio-wrapper hidden">
+                <div class="audio-art">🎵</div>
+                <div id="audioTitle" class="audio-title"></div>
+                <audio id="audioPlayer" controls preload="metadata"></audio>
+              </div>
+              <div id="imageWrapper" class="image-wrapper hidden">
+                <img id="imagePreview" alt="Vista previa" />
+              </div>
+              <div id="textWrapper" class="text-wrapper hidden">
+                <pre id="textPreview"></pre>
+              </div>
+              <div id="unsupportedWrapper" class="stage-placeholder hidden">
+                <div class="dropzone-icon">📄</div>
+                <h3 id="unsupportedTitle">Archivo no reproducible en navegador</h3>
+                <p class="muted">Puedes descargarlo o abrir el enlace en VLC.</p>
+                <a id="unsupportedDownloadBtn" class="btn btn-primary" href="#" download>Descargar archivo</a>
+              </div>
+            </div>
+
+            <!-- Barra de acciones rápidas + Telemetría -->
+            <div class="telemetry-card">
+              <div class="telemetry-top">
+                <div class="telemetry-progress-wrap">
+                  <div class="progress-track">
+                    <div id="overallProgressBar" class="progress-fill" style="width: 0%"></div>
+                  </div>
+                  <span id="overallProgressText" class="progress-pct">0.0%</span>
+                </div>
+                <div class="quick-actions">
+                  <button type="button" id="castTvBtn" class="btn btn-primary btn-xs" title="Transmitir a Samsung, LG, Sony, Chromecast, Apple TV o Android TV">📺 Enviar a TV</button>
+                  <button type="button" id="saveLocalBtn" class="btn btn-secondary btn-xs" title="Guardar en la carpeta downloads/ del proyecto para ver luego sin conexión">💾 Guardar en local</button>
+                  <button type="button" id="playerWatchedBtn" class="btn btn-secondary btn-xs" title="Marcar como vista">✓ Marcar vista</button>
+                  <button type="button" id="copyStreamBtn" class="btn btn-secondary btn-xs">📋 URL Stream</button>
+                  <a id="vlcPlaylistBtn" class="btn btn-secondary btn-xs" href="#">🎬 VLC (.m3u)</a>
+                  <a id="downloadCurrentBtn" class="btn btn-secondary btn-xs" href="#" download>⬇ Navegador</a>
+                </div>
+              </div>
+
+              <div class="telemetry-grid">
+                <div class="stat">
+                  <span class="stat-label">Descarga</span>
+                  <span id="statDownSpeed" class="stat-value accent-cyan">0 B/s</span>
+                </div>
+                <div class="stat">
+                  <span class="stat-label">Subida</span>
+                  <span id="statUpSpeed" class="stat-value">0 B/s</span>
+                </div>
+                <div class="stat">
+                  <span class="stat-label">Peers</span>
+                  <span id="statPeers" class="stat-value accent-green">0</span>
+                </div>
+                <div class="stat">
+                  <span class="stat-label">Descargado</span>
+                  <span id="statDownloaded" class="stat-value">0 B / 0 B</span>
+                </div>
+                <div class="stat">
+                  <span class="stat-label">Restante</span>
+                  <span id="statEta" class="stat-value">—</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel lateral de archivos del torrent -->
+          <aside class="sidebar">
+            <div class="sidebar-header">
+              <div class="torrent-title-row">
+                <h2 id="torrentName" class="torrent-name">Cargando torrent...</h2>
+                <button type="button" id="removeTorrentBtn" class="btn btn-danger btn-xs" title="Eliminar torrent y borrar caché">
+                  Eliminar
+                </button>
+              </div>
+              <div class="hash-row">
+                <code id="torrentHashDisplay"></code>
+                <button type="button" id="copyHashBtn" class="icon-btn" title="Copiar InfoHash">📋</button>
+              </div>
+              <input type="search" id="fileFilterInput" class="filter-input" placeholder="Filtrar archivos..." />
+            </div>
+
+            <div id="fileList" class="file-list">
+              <div class="empty-files">Esperando lista de archivos...</div>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Modal: Buscar subtítulos en OpenSubtitles -->
+  <div id="openSubModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h3>🌐 Buscar en OpenSubtitles</h3>
+          <div class="muted small">Descarga y carga subtítulos al instante (compatible con ajuste G/H y tamaño).</div>
+        </div>
+        <button type="button" id="closeOpenSubModalBtn" class="icon-btn">✕</button>
+      </div>
+
+      <form id="openSubSearchForm" class="inline-form" style="flex-wrap:wrap">
+        <input type="text" id="openSubQueryInput" placeholder="Título o IMDb ID (ej. The Matrix o tt0133093)" style="flex:2;min-width:180px" autocomplete="off" />
+        <input type="number" id="openSubSeasonInput" placeholder="Temp" min="1" style="width:66px;padding:7px 8px;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;font-size:0.82rem" />
+        <input type="number" id="openSubEpisodeInput" placeholder="Ep" min="1" style="width:66px;padding:7px 8px;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;font-size:0.82rem" />
+        <select id="openSubLangSelect" class="select-input select-xs">
+          <option value="spa" selected>🇪🇸 Español</option>
+          <option value="eng">🇬🇧 Inglés</option>
+          <option value="">🌐 Todos</option>
+        </select>
+        <button type="submit" class="btn btn-primary btn-sm">Buscar</button>
+      </form>
+
+      <div id="openSubResultsList" class="cast-devices-list" style="max-height:320px"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Enviar a TV (Universal: DLNA, Chromecast, AirPlay, Fire TV / Otros) -->
+  <div id="castModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h3>📺 Enviar a cualquier TV</h3>
+          <div id="castLanInfo" class="muted small">Buscando televisores en tu red Wi-Fi...</div>
+        </div>
+        <button type="button" id="closeCastModalBtn" class="icon-btn">✕</button>
+      </div>
+
+      <!-- Protocolos nativos: Chromecast / Google TV y AirPlay 2 -->
+      <div class="cast-protocols-row">
+        <button type="button" id="castChromecastBtn" class="btn btn-secondary btn-sm" style="flex:1" title="Enviar a Chromecast, Google TV, Android TV, TCL o Sony">
+          📡 Chromecast / Google TV
+        </button>
+        <button type="button" id="castAirplayBtn" class="btn btn-secondary btn-sm" style="flex:1" title="Enviar por AirPlay 2 a Apple TV, LG, Sony, Vizio, Roku o Samsung">
+          🍏 AirPlay (Apple TV / LG / Roku)
+        </button>
+      </div>
+
+      <div class="cast-mode-row">
+        <label class="muted small" for="castModeSelect">Modo DLNA (Samsung, LG, Sony, Philips, Hisense, Kodi, Xbox):</label>
+        <select id="castModeSelect" class="select-input select-xs">
+          <option value="direct" selected>⚡ Directo (Máxima calidad 4K/HEVC/HDR nativa)</option>
+          <option value="transcode">🔊 Compatible (Audio AAC vía FFmpeg si falla el audio en TV)</option>
+        </select>
+      </div>
+
+      <div class="cast-devices-header">
+        <span class="small"><strong>Televisores DLNA / UPnP detectados</strong></span>
+        <button type="button" id="rescanTvBtn" class="btn btn-secondary btn-xs">🔄 Buscar de nuevo</button>
+      </div>
+
+      <div id="castDevicesList" class="cast-devices-list"></div>
+
+      <!-- URL directa para cualquier otro Smart TV / Fire TV / Roku / VLC -->
+      <div class="cast-lan-box">
+        <div class="muted small">¿Tu TV es Fire TV, Roku, Hisense u otro? Copia el enlace de red local o abre trocoTV en el navegador de la TV:</div>
+        <div class="inline-form">
+          <input type="text" id="castDirectUrlInput" readonly />
+          <button type="button" id="copyCastLanUrlBtn" class="btn btn-secondary btn-xs">📋 Copiar</button>
+        </div>
+      </div>
+
+      <!-- Control remoto cuando está transmitiendo por DLNA -->
+      <div id="tvRemotePanel" class="tv-remote-panel hidden">
+        <div class="tv-remote-header">
+          <span id="tvRemoteName">Transmitiendo en TV</span>
+          <span id="tvRemoteTime" class="time-label">00:00:00 / 00:00:00</span>
+        </div>
+        <div class="tv-remote-buttons">
+          <button type="button" id="tvBackBtn" class="btn btn-secondary btn-sm">⏪ -30s</button>
+          <button type="button" id="tvPlayBtn" class="btn btn-primary btn-sm">▶ Play</button>
+          <button type="button" id="tvPauseBtn" class="btn btn-secondary btn-sm">⏸ Pausa</button>
+          <button type="button" id="tvFwdBtn" class="btn btn-secondary btn-sm">+30s ⏩</button>
+          <button type="button" id="tvStopBtn" class="btn btn-danger btn-sm">⏹ Detener</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

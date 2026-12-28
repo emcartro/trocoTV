@@ -1,0 +1,3247 @@
+const STORAGE_KEYS = {
+  SUB_SIZE: 'localWebtorSubSize',
+  ADDONS: 'localWebtorAddons',
+  HISTORY: 'localWebtorHistory',
+  CONN_PROFILE: 'localWebtorConnProfile',
+  STREAM_SORT: 'localWebtorStreamSort',
+  PRIORITY_LANG: 'localWebtorPriorityLang',
+  EXCLUDED_QUALS: 'localWebtorExcludedQuals',
+  LANG_PREFS: 'trocoTvLangPrefs',
+  FAVORITES: 'localWebtorFavorites',
+  WATCHLIST: 'localWebtorWatchlist',
+  WATCHED: 'localWebtorWatched'
+};
+
+const state = {
+  activeView: 'discover',
+  previousView: 'discover',
+  catalogLoaded: false,
+  // Detail view state
+  currentMeta: null,
+  selectedEpisodeId: null,
+  lastLoadedStreams: [],
+  lastStreamDisplayTitle: '',
+  // Library
+  libraryTabs: document.querySelectorAll('.lib-tab[data-lib-tab]'),
+  countFav: document.getElementById('countFav'),
+  countWatchlist: document.getElementById('countWatchlist'),
+  countWatched: document.getElementById('countWatched'),
+  countDownloads: document.getElementById('countDownloads'),
+  libPanels: {
+    favorites: document.getElementById('libFavoritesPanel'),
+    watchlist: document.getElementById('libWatchlistPanel'),
+    watched: document.getElementById('libWatchedPanel'),
+    downloads: document.getElementById('libDownloadsPanel')
+  },
+  libFavoritesGrid: document.getElementById('libFavoritesGrid'),
+  libWatchlistGrid: document.getElementById('libWatchlistGrid'),
+  libWatchedGrid: document.getElementById('libWatchedGrid'),
+  savedDirPath: document.getElementById('savedDirPath'),
+  refreshLibraryBtn: document.getElementById('refreshLibraryBtn'),
+  activeSaveJobsList: document.getElementById('activeSaveJobsList'),
+  localDownloadsList: document.getElementById('localDownloadsList'),
+  // Addons
+  addons: [],
+  // Torrent / Player state
+  playbackSource: 'torrent', // 'torrent' | 'local'
+  localFilename: null,
+  activeLibraryTab: 'favorites',
+  libraryPollTimer: null,
+  // DLNA TV Cast state
+  castDevice: null,
+  castStatusTimer: null,
+  castPositionSec: 0,
+  currentHash: null,
+  currentTorrent: null,
+  pendingFileIdx: null,
+  pendingStartSec: 0,
+  currentMediaContext: null, // { title, poster, imdbId, type }
+  selectedFileIndex: null,
+  pollTimer: null,
+  fileFilter: '',
+  // Playback / Transcode / Tracks state
+  probe: null,
+  isTranscoded: false,
+  videoMode: 'copy',
+  audioTrackIndex: 0,
+  seekOffset: 0,
+  duration: 0,
+  isSeekingSlider: false,
+  controlsHideTimer: null,
+  lastHistorySaveAt: 0,
+  // Subtitles
+  activeSubChoice: '',
+  subtitleOffsetSec: 0,
+  activeRawCues: [],
+  localSubVttText: null,
+  subAbortController: null,
+  activeTextTrack: null
+};
+
+const els = {
+  // Nav & views
+  navBrandBtn: document.getElementById('navBrandBtn'),
+  navItems: document.querySelectorAll('.nav-item[data-view]'),
+  navPlayerBtn: document.getElementById('navPlayerBtn'),
+  views: {
+    discover: document.getElementById('discoverView'),
+    detail: document.getElementById('detailView'),
+    library: document.getElementById('libraryView'),
+    torrent: document.getElementById('torrentView'),
+    addons: document.getElementById('addonsView'),
+    settings: document.getElementById('settingsView'),
+    player: document.getElementById('playerView')
+  },
+  // Topbar
+  globalSearchForm: document.getElementById('globalSearchForm'),
+  globalSearchInput: document.getElementById('globalSearchInput'),
+  topFileInput: document.getElementById('topFileInput'),
+  activeTorrentsBar: document.getElementById('activeTorrentsBar'),
+  // Discover
+  catalogFilterForm: document.getElementById('catalogFilterForm'),
+  filterType: document.getElementById('filterType'),
+  filterGenre: document.getElementById('filterGenre'),
+  filterYear: document.getElementById('filterYear'),
+  filterDirector: document.getElementById('filterDirector'),
+  filterActor: document.getElementById('filterActor'),
+  filterCountry: document.getElementById('filterCountry'),
+  resetFiltersBtn: document.getElementById('resetFiltersBtn'),
+  searchResultsSection: document.getElementById('searchResultsSection'),
+  searchResultsTitle: document.getElementById('searchResultsTitle'),
+  searchResultsGrid: document.getElementById('searchResultsGrid'),
+  clearSearchBtn: document.getElementById('clearSearchBtn'),
+  continueWatchingSection: document.getElementById('continueWatchingSection'),
+  continueWatchingRow: document.getElementById('continueWatchingRow'),
+  clearHistoryBtn: document.getElementById('clearHistoryBtn'),
+  popularMoviesRow: document.getElementById('popularMoviesRow'),
+  popularSeriesRow: document.getElementById('popularSeriesRow'),
+  topMoviesRow: document.getElementById('topMoviesRow'),
+  archiveMoviesRow: document.getElementById('archiveMoviesRow'),
+  // Detail
+  detailBackdrop: document.getElementById('detailBackdrop'),
+  detailBackBtn: document.getElementById('detailBackBtn'),
+  detailPoster: document.getElementById('detailPoster'),
+  detailTitle: document.getElementById('detailTitle'),
+  detailSubmeta: document.getElementById('detailSubmeta'),
+  detailFavBtn: document.getElementById('detailFavBtn'),
+  detailWatchlistBtn: document.getElementById('detailWatchlistBtn'),
+  detailWatchedBtn: document.getElementById('detailWatchedBtn'),
+  detailGenres: document.getElementById('detailGenres'),
+  detailDescription: document.getElementById('detailDescription'),
+  detailCredits: document.getElementById('detailCredits'),
+  episodesPanel: document.getElementById('episodesPanel'),
+  seasonSelect: document.getElementById('seasonSelect'),
+  episodesList: document.getElementById('episodesList'),
+  streamsTargetLabel: document.getElementById('streamsTargetLabel'),
+  connectionInfoBadge: document.getElementById('connectionInfoBadge'),
+  connectionProfileSelect: document.getElementById('connectionProfileSelect'),
+  streamSortSelect: document.getElementById('streamSortSelect'),
+  priorityLangSelect: document.getElementById('priorityLangSelect'),
+  excludeQualityRow: document.getElementById('excludeQualityRow'),
+  streamsList: document.getElementById('streamsList'),
+  detailMagnetForm: document.getElementById('detailMagnetForm'),
+  detailMagnetInput: document.getElementById('detailMagnetInput'),
+  // Torrent Direct
+  heroForm: document.getElementById('heroForm'),
+  heroSourceInput: document.getElementById('heroSourceInput'),
+  heroFileInput: document.getElementById('heroFileInput'),
+  dropZone: document.getElementById('dropZone'),
+  // Library
+  libraryTabs: document.querySelectorAll('.lib-tab[data-lib-tab]'),
+  countFav: document.getElementById('countFav'),
+  countWatchlist: document.getElementById('countWatchlist'),
+  countWatched: document.getElementById('countWatched'),
+  countDownloads: document.getElementById('countDownloads'),
+  libPanels: {
+    favorites: document.getElementById('libFavoritesPanel'),
+    watchlist: document.getElementById('libWatchlistPanel'),
+    watched: document.getElementById('libWatchedPanel'),
+    downloads: document.getElementById('libDownloadsPanel')
+  },
+  libFavoritesGrid: document.getElementById('libFavoritesGrid'),
+  libWatchlistGrid: document.getElementById('libWatchlistGrid'),
+  libWatchedGrid: document.getElementById('libWatchedGrid'),
+  savedDirPath: document.getElementById('savedDirPath'),
+  refreshLibraryBtn: document.getElementById('refreshLibraryBtn'),
+  activeSaveJobsList: document.getElementById('activeSaveJobsList'),
+  localDownloadsList: document.getElementById('localDownloadsList'),
+  // Addons
+  installAddonForm: document.getElementById('installAddonForm'),
+  addonUrlInput: document.getElementById('addonUrlInput'),
+  reloadDefaultAddonsBtn: document.getElementById('reloadDefaultAddonsBtn'),
+  exportAddonsBtn: document.getElementById('exportAddonsBtn'),
+  importAddonsInput: document.getElementById('importAddonsInput'),
+  installedAddonsList: document.getElementById('installedAddonsList'),
+  // Settings (Language preferences)
+  audioLangCheckboxes: document.getElementById('audioLangCheckboxes'),
+  subLangCheckboxes: document.getElementById('subLangCheckboxes'),
+  audioLangAllBtn: document.getElementById('audioLangAllBtn'),
+  subLangAllBtn: document.getElementById('subLangAllBtn'),
+  includeUnknownLangCb: document.getElementById('includeUnknownLangCb'),
+  // Player
+  metadataLoading: document.getElementById('metadataLoading'),
+  loadingHashText: document.getElementById('loadingHashText'),
+  loadingPeersText: document.getElementById('loadingPeersText'),
+  mediaStage: document.getElementById('mediaStage'),
+  videoPlayer: document.getElementById('videoPlayer'),
+  probeOverlay: document.getElementById('probeOverlay'),
+  probeOverlayText: document.getElementById('probeOverlayText'),
+  videoTopOverlay: document.getElementById('videoTopOverlay'),
+  videoBottomOverlay: document.getElementById('videoBottomOverlay'),
+  playerBackBtn: document.getElementById('playerBackBtn'),
+  overlayTitle: document.getElementById('overlayTitle'),
+  overlaySubmeta: document.getElementById('overlaySubmeta'),
+  overlaySpeedPill: document.getElementById('overlaySpeedPill'),
+  overlayPeersPill: document.getElementById('overlayPeersPill'),
+  streamModeBadge: document.getElementById('streamModeBadge'),
+  seekCurrentTime: document.getElementById('seekCurrentTime'),
+  seekRange: document.getElementById('seekRange'),
+  seekTotalTime: document.getElementById('seekTotalTime'),
+  prevEpisodeBtn: document.getElementById('prevEpisodeBtn'),
+  playPauseBtn: document.getElementById('playPauseBtn'),
+  nextEpisodeBtn: document.getElementById('nextEpisodeBtn'),
+  skipBackBtn: document.getElementById('skipBackBtn'),
+  skipForwardBtn: document.getElementById('skipForwardBtn'),
+  muteBtn: document.getElementById('muteBtn'),
+  volumeRange: document.getElementById('volumeRange'),
+  audioTrackControls: document.getElementById('audioTrackControls'),
+  audioTrackSelect: document.getElementById('audioTrackSelect'),
+  subtitleControls: document.getElementById('subtitleControls'),
+  subtitleSelect: document.getElementById('subtitleSelect'),
+  subtitleSizeSelect: document.getElementById('subtitleSizeSelect'),
+  subOffsetMinusBtn: document.getElementById('subOffsetMinusBtn'),
+  subOffsetResetBtn: document.getElementById('subOffsetResetBtn'),
+  subOffsetPlusBtn: document.getElementById('subOffsetPlusBtn'),
+  subAutoSyncBtn: document.getElementById('subAutoSyncBtn'),
+  openSubModalBtn: document.getElementById('openSubModalBtn'),
+  openSubModal: document.getElementById('openSubModal'),
+  closeOpenSubModalBtn: document.getElementById('closeOpenSubModalBtn'),
+  openSubSearchForm: document.getElementById('openSubSearchForm'),
+  openSubQueryInput: document.getElementById('openSubQueryInput'),
+  openSubSeasonInput: document.getElementById('openSubSeasonInput'),
+  openSubEpisodeInput: document.getElementById('openSubEpisodeInput'),
+  openSubLangSelect: document.getElementById('openSubLangSelect'),
+  openSubResultsList: document.getElementById('openSubResultsList'),
+  localSubInput: document.getElementById('localSubInput'),
+  speedSelect: document.getElementById('speedSelect'),
+  fullscreenBtn: document.getElementById('fullscreenBtn'),
+  audioWrapper: document.getElementById('audioWrapper'),
+  audioTitle: document.getElementById('audioTitle'),
+  audioPlayer: document.getElementById('audioPlayer'),
+  imageWrapper: document.getElementById('imageWrapper'),
+  imagePreview: document.getElementById('imagePreview'),
+  textWrapper: document.getElementById('textWrapper'),
+  textPreview: document.getElementById('textPreview'),
+  unsupportedWrapper: document.getElementById('unsupportedWrapper'),
+  unsupportedTitle: document.getElementById('unsupportedTitle'),
+  unsupportedDownloadBtn: document.getElementById('unsupportedDownloadBtn'),
+  overlayCastBtn: document.getElementById('overlayCastBtn'),
+  castTvBtn: document.getElementById('castTvBtn'),
+  castModal: document.getElementById('castModal'),
+  closeCastModalBtn: document.getElementById('closeCastModalBtn'),
+  castLanInfo: document.getElementById('castLanInfo'),
+  castChromecastBtn: document.getElementById('castChromecastBtn'),
+  castAirplayBtn: document.getElementById('castAirplayBtn'),
+  castDirectUrlInput: document.getElementById('castDirectUrlInput'),
+  copyCastLanUrlBtn: document.getElementById('copyCastLanUrlBtn'),
+  castModeSelect: document.getElementById('castModeSelect'),
+  rescanTvBtn: document.getElementById('rescanTvBtn'),
+  castDevicesList: document.getElementById('castDevicesList'),
+  tvRemotePanel: document.getElementById('tvRemotePanel'),
+  tvRemoteName: document.getElementById('tvRemoteName'),
+  tvRemoteTime: document.getElementById('tvRemoteTime'),
+  tvBackBtn: document.getElementById('tvBackBtn'),
+  tvPlayBtn: document.getElementById('tvPlayBtn'),
+  tvPauseBtn: document.getElementById('tvPauseBtn'),
+  tvFwdBtn: document.getElementById('tvFwdBtn'),
+  tvStopBtn: document.getElementById('tvStopBtn'),
+  saveLocalBtn: document.getElementById('saveLocalBtn'),
+  playerWatchedBtn: document.getElementById('playerWatchedBtn'),
+  copyStreamBtn: document.getElementById('copyStreamBtn'),
+  vlcPlaylistBtn: document.getElementById('vlcPlaylistBtn'),
+  downloadCurrentBtn: document.getElementById('downloadCurrentBtn'),
+  // Telemetry & sidebar
+  overallProgressBar: document.getElementById('overallProgressBar'),
+  overallProgressText: document.getElementById('overallProgressText'),
+  statDownSpeed: document.getElementById('statDownSpeed'),
+  statUpSpeed: document.getElementById('statUpSpeed'),
+  statPeers: document.getElementById('statPeers'),
+  statDownloaded: document.getElementById('statDownloaded'),
+  statEta: document.getElementById('statEta'),
+  torrentName: document.getElementById('torrentName'),
+  torrentHashDisplay: document.getElementById('torrentHashDisplay'),
+  copyHashBtn: document.getElementById('copyHashBtn'),
+  removeTorrentBtn: document.getElementById('removeTorrentBtn'),
+  fileFilterInput: document.getElementById('fileFilterInput'),
+  fileList: document.getElementById('fileList'),
+  toast: document.getElementById('toast')
+};
+
+// --- Utilities ---
+function formatBytes(bytes) {
+  if (!bytes || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  return `${(bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+}
+
+function formatTime(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '00:00';
+  const total = Math.floor(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+function formatEta(ms) {
+  if (!ms || !Number.isFinite(ms) || ms <= 0) return '—';
+  const sec = Math.round(ms / 1000);
+  if (sec < 60) return `${sec}s`;
+  const min = Math.floor(sec / 60);
+  const remSec = sec % 60;
+  if (min < 60) return `${min}m ${remSec}s`;
+  const hrs = Math.floor(min / 60);
+  return `${hrs}h ${min % 60}m`;
+}
+
+function fileIcon(type) {
+  switch (type) {
+    case 'video': return '🎬';
+    case 'audio': return '🎵';
+    case 'subtitle': return '💬';
+    case 'image': return '🖼️';
+    case 'text': return '📝';
+    default: return '📄';
+  }
+}
+
+function looksLikeTorrentSource(str) {
+  const s = String(str || '').trim();
+  return (
+    s.toLowerCase().startsWith('magnet:?') ||
+    /^[a-fA-F0-9]{40}$/.test(s) ||
+    /webtor\.io\/(?:[a-z]{2}\/)?[a-fA-F0-9]{40}/i.test(s) ||
+    /^https?:\/\/.+\.torrent(\?.*)?$/i.test(s)
+  );
+}
+
+function parseEpisodeInfo(filename) {
+  const name = String(filename || '');
+  let m = name.match(/[Ss](\d{1,2})[\s._-]*[Ee](\d{1,3})/);
+  if (m) return { season: parseInt(m[1], 10), episode: parseInt(m[2], 10), label: `T${parseInt(m[1], 10)} E${String(parseInt(m[2], 10)).padStart(2, '0')}` };
+  m = name.match(/\b(\d{1,2})x(\d{1,3})\b/i);
+  if (m) return { season: parseInt(m[1], 10), episode: parseInt(m[2], 10), label: `T${parseInt(m[1], 10)} E${String(parseInt(m[2], 10)).padStart(2, '0')}` };
+  m = name.match(/\b(?:Ep|Episode|Cap|Capitulo)[\s._-]*(\d{1,3})\b/i);
+  if (m) return { season: 1, episode: parseInt(m[1], 10), label: `E${String(parseInt(m[1], 10)).padStart(2, '0')}` };
+  return null;
+}
+
+function getOrderedVideoPlaylist(torrent) {
+  if (!torrent || !Array.isArray(torrent.files)) return [];
+  const videos = torrent.files
+    .filter((f) => f.type === 'video' && !/\bsample\b/i.test(f.name))
+    .map((f) => ({ ...f, _ep: parseEpisodeInfo(f.name) }));
+
+  return videos.sort((a, b) => {
+    if (a._ep && b._ep) {
+      if (a._ep.season !== b._ep.season) return a._ep.season - b._ep.season;
+      if (a._ep.episode !== b._ep.episode) return a._ep.episode - b._ep.episode;
+    }
+    if (a._ep && !b._ep) return -1;
+    if (!a._ep && b._ep) return 1;
+    return a.path.localeCompare(b.path, undefined, { numeric: true });
+  });
+}
+
+function updateEpisodeNavButtons() {
+  const playlist = getOrderedVideoPlaylist(state.currentTorrent);
+  const pos = playlist.findIndex((f) => f.index === state.selectedFileIndex);
+  const hasMultiple = playlist.length > 1 && pos !== -1;
+
+  els.prevEpisodeBtn.classList.toggle('hidden', !hasMultiple || pos <= 0);
+  els.nextEpisodeBtn.classList.toggle('hidden', !hasMultiple || pos >= playlist.length - 1);
+}
+
+function playRelativeEpisode(delta) {
+  const playlist = getOrderedVideoPlaylist(state.currentTorrent);
+  const pos = playlist.findIndex((f) => f.index === state.selectedFileIndex);
+  const next = playlist[pos + delta];
+  if (!next) return;
+  state.pendingStartSec = 0;
+  showToast(`${delta > 0 ? 'Siguiente' : 'Anterior'}: ${next._ep ? next._ep.label + ' · ' : ''}${next.name}`);
+  selectFile(next.index);
+}
+
+let toastTimeout;
+function showToast(msg) {
+  els.toast.textContent = msg;
+  els.toast.classList.remove('hidden');
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => els.toast.classList.add('hidden'), 3200);
+}
+
+// --- Navigation ---
+function switchView(viewName) {
+  if (!els.views[viewName]) return;
+  if (state.activeView !== viewName && state.activeView !== 'player') {
+    state.previousView = state.activeView;
+  }
+  state.activeView = viewName;
+
+  for (const [key, el] of Object.entries(els.views)) {
+    el.classList.toggle('hidden', key !== viewName);
+  }
+  els.navItems.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.view === viewName);
+  });
+
+  if (viewName === 'discover' && !state.catalogLoaded) {
+    loadDiscoverCatalog();
+  }
+  if (viewName === 'discover') {
+    renderContinueWatching();
+  }
+  if (viewName === 'library') {
+    renderLibraryView();
+  } else {
+    clearInterval(state.libraryPollTimer);
+  }
+}
+
+els.navItems.forEach((btn) => {
+  btn.addEventListener('click', () => switchView(btn.dataset.view));
+});
+els.navBrandBtn.addEventListener('click', () => switchView('discover'));
+
+// --- Continue Watching (History) ---
+function loadHistory() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEYS.HISTORY) || '[]');
+  } catch {
+    return [];
+  }
+}
+
+function saveHistoryItem(item) {
+  const list = loadHistory().filter(
+    (x) => !(x.infoHash === item.infoHash && x.fileIndex === item.fileIndex)
+  );
+  list.unshift({ ...item, updatedAt: Date.now() });
+  try {
+    localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(list.slice(0, 20)));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function renderContinueWatching() {
+  const list = loadHistory();
+  if (list.length === 0) {
+    els.continueWatchingSection.classList.add('hidden');
+    return;
+  }
+
+  els.continueWatchingSection.classList.remove('hidden');
+  els.continueWatchingRow.innerHTML = '';
+
+  for (const item of list) {
+    const pct = item.duration > 0 ? Math.min(100, Math.round((item.currentTime / item.duration) * 100)) : 0;
+    const card = document.createElement('div');
+    card.className = 'poster-card';
+    card.innerHTML = `
+      <div class="poster-img-wrap">
+        ${item.poster ? `<img src="${item.poster}" alt="" loading="lazy" />` : `<div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:2.4rem;">🎬</div>`}
+        <span class="poster-rating">${formatTime(item.currentTime)}</span>
+        <div class="poster-progress"><div class="poster-progress-fill" style="width:${pct}%"></div></div>
+      </div>
+      <div class="poster-title" title="${item.title}">${item.title}</div>
+      <div class="poster-year">${item.fileSize ? `💾 ${formatBytes(item.fileSize)} • ` : ''}${pct}% visto</div>
+    `;
+    card.addEventListener('click', () => {
+      state.pendingFileIdx = item.fileIndex ?? null;
+      state.pendingStartSec = item.currentTime || 0;
+      state.currentMediaContext = { title: item.title, poster: item.poster || '' };
+      addSource(item.infoHash);
+    });
+    els.continueWatchingRow.appendChild(card);
+  }
+}
+
+els.clearHistoryBtn.addEventListener('click', () => {
+  localStorage.removeItem(STORAGE_KEYS.HISTORY);
+  renderContinueWatching();
+  showToast('Historial borrado');
+});
+
+// --- User Lists: Favorites, Watchlist ("Para ver"), Watched ("Vistas") ---
+function readList(key) {
+  try {
+    return JSON.parse(localStorage.getItem(key) || '[]');
+  } catch {
+    return [];
+  }
+}
+
+function writeList(key, list) {
+  try {
+    localStorage.setItem(key, JSON.stringify(list));
+  } catch { /* ignore */ }
+}
+
+function makeMediaKey(item) {
+  return `${item.type || 'movie'}:${item.id}`;
+}
+
+function isInList(key, type, id) {
+  const target = `${type || 'movie'}:${id}`;
+  return readList(key).some((x) => makeMediaKey(x) === target);
+}
+
+function toggleInList(key, item) {
+  const list = readList(key);
+  const target = makeMediaKey(item);
+  const exists = list.some((x) => makeMediaKey(x) === target);
+  const next = exists
+    ? list.filter((x) => makeMediaKey(x) !== target)
+    : [{ ...item, savedAt: Date.now() }, ...list];
+  writeList(key, next);
+  return !exists;
+}
+
+function updateDetailUserActionButtons() {
+  const m = state.currentMeta;
+  if (!m) return;
+  const fav = isInList(STORAGE_KEYS.FAVORITES, m.type, m.id);
+  const wl = isInList(STORAGE_KEYS.WATCHLIST, m.type, m.id);
+  const watched = isInList(STORAGE_KEYS.WATCHED, m.type, m.id);
+
+  els.detailFavBtn.textContent = fav ? '★ En favoritos' : '☆ Favorito';
+  els.detailFavBtn.classList.toggle('btn-active-fav', fav);
+
+  els.detailWatchlistBtn.textContent = wl ? '📌 En mi lista' : '📌 Para ver';
+  els.detailWatchlistBtn.classList.toggle('btn-active-list', wl);
+
+  els.detailWatchedBtn.textContent = watched ? '✓ Vista' : '✓ Marcar vista';
+  els.detailWatchedBtn.classList.toggle('btn-active-watched', watched);
+}
+
+function getCurrentPlayerWatchTarget() {
+  if (state.currentMediaContext?.imdbId) {
+    return {
+      id: state.selectedEpisodeId || state.currentMediaContext.imdbId,
+      type: state.selectedEpisodeId ? 'episode' : (state.currentMediaContext.type || 'movie'),
+      name: state.currentMediaContext.title || els.overlayTitle.textContent,
+      poster: state.currentMediaContext.poster || ''
+    };
+  }
+  if (state.playbackSource === 'local' && state.localFilename) {
+    return {
+      id: state.localFilename,
+      type: 'local',
+      name: state.localFilename,
+      poster: ''
+    };
+  }
+  if (state.currentHash && state.selectedFileIndex !== null) {
+    const file = state.currentTorrent?.files?.[state.selectedFileIndex];
+    return {
+      id: `${state.currentHash}:${state.selectedFileIndex}`,
+      type: 'torrent',
+      name: file?.name || state.currentTorrent?.name || 'Video',
+      poster: ''
+    };
+  }
+  return null;
+}
+
+function updatePlayerWatchedButton() {
+  const target = getCurrentPlayerWatchTarget();
+  if (!target) return;
+  const watched = isInList(STORAGE_KEYS.WATCHED, target.type, target.id);
+  els.playerWatchedBtn.textContent = watched ? '✓ Vista' : '✓ Marcar vista';
+  els.playerWatchedBtn.classList.toggle('btn-active-watched', watched);
+}
+
+// --- Library View & Local Downloads ---
+function switchLibraryTab(tabName) {
+  state.activeLibraryTab = tabName;
+  els.libraryTabs.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.libTab === tabName);
+  });
+  for (const [key, panel] of Object.entries(els.libPanels)) {
+    panel.classList.toggle('hidden', key !== tabName);
+  }
+  if (tabName === 'downloads') {
+    loadLocalDownloads();
+  }
+}
+
+els.libraryTabs.forEach((btn) => {
+  btn.addEventListener('click', () => switchLibraryTab(btn.dataset.libTab));
+});
+
+function renderPosterCollection(gridEl, items, emptyText) {
+  gridEl.innerHTML = '';
+  if (!items || items.length === 0) {
+    gridEl.innerHTML = `<div class="streams-empty" style="grid-column:1/-1">${emptyText}</div>`;
+    return;
+  }
+  for (const item of items) {
+    if (item.type === 'local') {
+      const card = document.createElement('div');
+      card.className = 'poster-card';
+      card.innerHTML = `
+        <div class="poster-img-wrap">
+          <div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:2.4rem;">💾</div>
+          <div class="poster-status-badges"><span class="status-dot watched">✓</span></div>
+        </div>
+        <div class="poster-title" title="${item.name}">${item.name}</div>
+        <div class="poster-year">Archivo local</div>
+      `;
+      card.addEventListener('click', () => openLocalFilePlayer(item.id));
+      gridEl.appendChild(card);
+    } else if (item.type === 'torrent') {
+      const [hash, idx] = String(item.id).split(':');
+      const card = document.createElement('div');
+      card.className = 'poster-card';
+      card.innerHTML = `
+        <div class="poster-img-wrap">
+          <div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:2.4rem;">🎬</div>
+          <div class="poster-status-badges"><span class="status-dot watched">✓</span></div>
+        </div>
+        <div class="poster-title" title="${item.name}">${item.name}</div>
+        <div class="poster-year">Torrent</div>
+      `;
+      card.addEventListener('click', () => {
+        state.pendingFileIdx = Number(idx) || 0;
+        addSource(hash);
+      });
+      gridEl.appendChild(card);
+    } else if (item.type === 'episode') {
+      const seriesId = String(item.id).split(':')[0];
+      gridEl.appendChild(createPosterCard({ ...item, type: 'series', id: seriesId }));
+    } else {
+      gridEl.appendChild(createPosterCard(item));
+    }
+  }
+}
+
+async function loadLocalDownloads() {
+  try {
+    const res = await fetch('/api/library');
+    const data = await res.json();
+    if (data.savedDir) els.savedDirPath.textContent = data.savedDir;
+
+    const files = data.files || [];
+    const jobs = data.activeJobs || [];
+    els.countDownloads.textContent = String(files.length);
+
+    // Active save jobs
+    els.activeSaveJobsList.innerHTML = '';
+    for (const j of jobs) {
+      const pct = Math.round((j.progress || 0) * 100);
+      const row = document.createElement('div');
+      row.className = 'download-card';
+      row.innerHTML = `
+        <div class="download-card-info">
+          <div class="download-card-title">⏳ Guardando: ${j.filename}</div>
+          <div class="download-card-meta">${formatBytes(j.savedBytes)} / ${formatBytes(j.totalBytes)} (${pct}%)</div>
+          <div class="progress-track" style="margin-top:6px"><div class="progress-fill" style="width:${pct}%"></div></div>
+        </div>
+      `;
+      els.activeSaveJobsList.appendChild(row);
+    }
+
+    // Poll while jobs are running
+    clearInterval(state.libraryPollTimer);
+    if (jobs.length > 0 && state.activeView === 'library') {
+      state.libraryPollTimer = setInterval(loadLocalDownloads, 1500);
+    }
+
+    // Saved files
+    els.localDownloadsList.innerHTML = '';
+    if (files.length === 0 && jobs.length === 0) {
+      els.localDownloadsList.innerHTML = `
+        <div class="streams-empty">
+          <div>Aún no has guardado ninguna película o episodio en local.</div>
+          <div class="small">Mientras reproduces un torrent, haz clic en <strong>💾 Guardar en local</strong> para guardarlo en <code>torrent-player/downloads</code> y verlo sin conexión cuando quieras.</div>
+        </div>
+      `;
+      return;
+    }
+
+    for (const f of files) {
+      const watched = isInList(STORAGE_KEYS.WATCHED, 'local', f.name);
+      const card = document.createElement('div');
+      card.className = 'download-card';
+      card.innerHTML = `
+        <div class="download-card-info">
+          <div class="download-card-title">${fileIcon(f.type)} ${f.name} ${watched ? '<span class="fit-badge fit-ideal">✓ Vista</span>' : ''}</div>
+          <div class="download-card-meta">💾 ${formatBytes(f.size)} • Guardado el ${new Date(f.modifiedAt).toLocaleString()}</div>
+        </div>
+        <div class="download-card-actions">
+          <button type="button" class="btn btn-primary btn-sm play-local-btn">▶ Reproducir</button>
+          <button type="button" class="btn btn-secondary btn-sm watch-local-btn">${watched ? '✓ Vista' : 'Marcar vista'}</button>
+          <button type="button" class="btn btn-danger btn-sm del-local-btn">🗑</button>
+        </div>
+      `;
+
+      card.querySelector('.play-local-btn').addEventListener('click', () => openLocalFilePlayer(f.name));
+      card.querySelector('.watch-local-btn').addEventListener('click', () => {
+        toggleInList(STORAGE_KEYS.WATCHED, { id: f.name, type: 'local', name: f.name, poster: '' });
+        renderLibraryView();
+      });
+      card.querySelector('.del-local-btn').addEventListener('click', async () => {
+        try {
+          const r = await fetch(`/api/library/${encodeURIComponent(f.name)}`, { method: 'DELETE' });
+          if (!r.ok) throw new Error('No se pudo eliminar');
+          showToast(`Archivo eliminado: ${f.name}`);
+          loadLocalDownloads();
+        } catch (err) {
+          showToast(`❌ ${err.message}`);
+        }
+      });
+
+      els.localDownloadsList.appendChild(card);
+    }
+  } catch {
+    els.localDownloadsList.innerHTML = '<div class="streams-empty">Error al leer la carpeta local de descargas.</div>';
+  }
+}
+
+async function renderLibraryView() {
+  const favs = readList(STORAGE_KEYS.FAVORITES);
+  const wl = readList(STORAGE_KEYS.WATCHLIST);
+  const watched = readList(STORAGE_KEYS.WATCHED);
+
+  els.countFav.textContent = String(favs.length);
+  els.countWatchlist.textContent = String(wl.length);
+  els.countWatched.textContent = String(watched.length);
+
+  renderPosterCollection(els.libFavoritesGrid, favs, 'No tienes favoritos aún. Abre cualquier película o serie y pulsa ☆ Favorito.');
+  renderPosterCollection(els.libWatchlistGrid, wl, 'Tu lista "Para ver" está vacía. Pulsa 📌 Para ver en cualquier título.');
+  renderPosterCollection(els.libWatchedGrid, watched, 'Aún no has marcado películas o episodios como vistos.');
+
+  await loadLocalDownloads();
+}
+
+els.refreshLibraryBtn.addEventListener('click', loadLocalDownloads);
+
+async function openLocalFilePlayer(filename) {
+  clearInterval(state.pollTimer);
+  stopMedia();
+
+  state.playbackSource = 'local';
+  state.localFilename = filename;
+  state.currentHash = null;
+  state.currentTorrent = null;
+  state.selectedFileIndex = 0;
+  state.currentMediaContext = { title: filename, poster: '' };
+
+  els.navPlayerBtn.classList.remove('hidden');
+  switchView('player');
+
+  els.metadataLoading.classList.add('hidden');
+  els.mediaStage.classList.remove('hidden');
+  els.torrentName.textContent = '💾 Archivo guardado en local';
+  els.torrentHashDisplay.textContent = filename;
+  els.fileList.innerHTML = `<div class="file-item active"><span class="file-icon">🎬</span><div class="file-info"><div class="file-name">${filename}</div><div class="file-sub"><span>Modo offline (downloads/)</span></div></div></div>`;
+  els.overallProgressBar.style.width = '100%';
+  els.overallProgressText.textContent = '100%';
+  els.statDownSpeed.textContent = 'Local';
+  els.statUpSpeed.textContent = '—';
+  els.statPeers.textContent = 'Offline';
+  els.statEta.textContent = 'Guardado';
+  els.overlaySpeedPill.textContent = '💾 Local';
+  els.overlayPeersPill.textContent = 'Offline';
+  els.saveLocalBtn.classList.add('hidden');
+
+  const enc = encodeURIComponent(filename);
+  const streamUrl = `/api/library/stream/${enc}`;
+  els.overlayTitle.textContent = filename;
+  els.overlaySubmeta.textContent = 'Reproducción local desde downloads/';
+  els.downloadCurrentBtn.href = `${streamUrl}?download=1`;
+  els.copyStreamBtn.dataset.url = `${window.location.origin}${streamUrl}`;
+  els.vlcPlaylistBtn.href = streamUrl;
+
+  els.videoPlayer.classList.remove('hidden');
+  els.videoTopOverlay.classList.remove('hidden');
+  els.videoBottomOverlay.classList.remove('hidden');
+  els.probeOverlay.classList.remove('hidden');
+  els.probeOverlayText.textContent = 'Analizando pistas locales...';
+  updateEpisodeNavButtons();
+  updatePlayerWatchedButton();
+
+  try {
+    const res = await fetch(`/api/library/probe/${enc}`);
+    if (res.ok) {
+      const probe = await res.json();
+      state.probe = probe;
+      state.duration = probe.duration || 0;
+      state.isTranscoded = Boolean(probe.needsTranscode);
+      state.audioTrackIndex = 0;
+      populateAudioTracks(probe);
+      populateSubtitles({ files: [] }, probe);
+    } else {
+      state.isTranscoded = /\.(mkv|avi|ts)$/i.test(filename);
+    }
+  } catch {
+    state.isTranscoded = /\.(mkv|avi|ts)$/i.test(filename);
+  } finally {
+    els.probeOverlay.classList.add('hidden');
+  }
+
+  startVideoPlayback({ startSec: 0, audioTrack: 0, videoMode: 'copy' });
+}
+
+// --- Catalog (Cinemeta) & Multi-Filter ---
+function createPosterCard(meta) {
+  const card = document.createElement('div');
+  card.className = 'poster-card';
+  const year = meta.releaseInfo || meta.year || '';
+  const countryShort = meta.country ? String(meta.country).split(',')[0].trim() : '';
+  const subline = [year, countryShort].filter(Boolean).join(' • ');
+  const rating = meta.imdbRating ? `★ ${meta.imdbRating}` : '';
+
+  const isFav = isInList(STORAGE_KEYS.FAVORITES, meta.type, meta.id);
+  const isWl = isInList(STORAGE_KEYS.WATCHLIST, meta.type, meta.id);
+  const isWatched = isInList(STORAGE_KEYS.WATCHED, meta.type, meta.id);
+  const statusHtml = [
+    isWatched ? '<span class="status-dot watched" title="Vista">✓</span>' : '',
+    isFav ? '<span class="status-dot" title="Favorito">⭐</span>' : '',
+    isWl ? '<span class="status-dot" title="Para ver">📌</span>' : ''
+  ].filter(Boolean).join('');
+
+  card.innerHTML = `
+    <div class="poster-img-wrap">
+      ${meta.poster ? `<img src="${meta.poster}" alt="${meta.name}" loading="lazy" />` : `<div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:2rem;">🎬</div>`}
+      ${statusHtml ? `<div class="poster-status-badges">${statusHtml}</div>` : ''}
+      ${rating ? `<span class="poster-rating">${rating}</span>` : ''}
+    </div>
+    <div class="poster-title" title="${meta.name}">${meta.name}</div>
+    <div class="poster-year" title="${subline}">${subline}</div>
+  `;
+  card.addEventListener('click', () => openDetailView(meta.type, meta.id));
+  return card;
+}
+
+async function runDiscoverFilter({ keepSearch = true } = {}) {
+  const params = new URLSearchParams();
+  const type = els.filterType.value || 'all';
+  const genre = els.filterGenre.value.trim();
+  const year = els.filterYear.value.trim();
+  const director = els.filterDirector.value.trim();
+  const actor = els.filterActor.value.trim();
+  const country = els.filterCountry.value.trim();
+  const search = keepSearch ? els.globalSearchInput.value.trim() : '';
+
+  if (type !== 'all') params.set('type', type);
+  if (genre) params.set('genre', genre);
+  if (year) params.set('year', year);
+  if (director) params.set('director', director);
+  if (actor) params.set('actor', actor);
+  if (country) params.set('country', country);
+  if (search && !looksLikeTorrentSource(search)) params.set('search', search);
+
+  const hasAnyFilter = type !== 'all' || genre || year || director || actor || country || (search && !looksLikeTorrentSource(search));
+  if (!hasAnyFilter) {
+    els.searchResultsSection.classList.add('hidden');
+    return;
+  }
+
+  switchView('discover');
+  els.searchResultsSection.classList.remove('hidden');
+
+  const summaryParts = [];
+  if (search) summaryParts.push(`"${search}"`);
+  if (type === 'movie') summaryParts.push('Películas');
+  if (type === 'series') summaryParts.push('Series');
+  if (genre) summaryParts.push(els.filterGenre.selectedOptions[0]?.textContent || genre);
+  if (year) summaryParts.push(`Año ${year}`);
+  if (director) summaryParts.push(`Dir. ${director}`);
+  if (actor) summaryParts.push(`Actor ${actor}`);
+  if (country) summaryParts.push(`País ${country}`);
+
+  els.searchResultsTitle.textContent = `Resultados: ${summaryParts.join(' · ')}`;
+  els.searchResultsGrid.innerHTML = '<div class="row-loading"><div class="spinner"></div></div>';
+
+  try {
+    const res = await fetch(`/api/discover?${params.toString()}`);
+    const data = await res.json();
+    const metas = data.metas || [];
+    els.searchResultsGrid.innerHTML = '';
+
+    if (metas.length === 0) {
+      els.searchResultsGrid.innerHTML = '<div class="muted small">No se encontraron títulos con esos filtros. Prueba ampliando el año o cambiando el género/país.</div>';
+      return;
+    }
+
+    els.searchResultsTitle.textContent = `Resultados (${data.total || metas.length}): ${summaryParts.join(' · ')}`;
+    for (const item of metas) {
+      els.searchResultsGrid.appendChild(createPosterCard(item));
+    }
+  } catch {
+    els.searchResultsGrid.innerHTML = '<div class="muted small">Error al filtrar el catálogo.</div>';
+  }
+}
+
+function applyQuickCatalogFilter(patch) {
+  els.filterType.value = patch.type || 'all';
+  els.filterGenre.value = patch.genre || '';
+  els.filterYear.value = patch.year || '';
+  els.filterDirector.value = patch.director || '';
+  els.filterActor.value = patch.actor || '';
+  els.filterCountry.value = patch.country || '';
+  els.globalSearchInput.value = '';
+  runDiscoverFilter({ keepSearch: false });
+}
+
+els.catalogFilterForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  runDiscoverFilter({ keepSearch: true });
+});
+
+els.resetFiltersBtn.addEventListener('click', () => {
+  els.filterType.value = 'all';
+  els.filterGenre.value = '';
+  els.filterYear.value = '';
+  els.filterDirector.value = '';
+  els.filterActor.value = '';
+  els.filterCountry.value = '';
+  els.globalSearchInput.value = '';
+  els.searchResultsSection.classList.add('hidden');
+});
+
+async function fetchCatalogRow(type, catalogId, targetEl) {
+  try {
+    const res = await fetch(`/api/catalog/${type}/${catalogId}`);
+    if (!res.ok) throw new Error('Error de catálogo');
+    const data = await res.json();
+    const metas = (data.metas || []).slice(0, 24);
+    targetEl.innerHTML = '';
+    for (const m of metas) {
+      targetEl.appendChild(createPosterCard({ ...m, type }));
+    }
+  } catch {
+    targetEl.innerHTML = '<div class="muted small" style="padding:16px">No se pudo cargar este catálogo.</div>';
+  }
+}
+
+async function loadArchiveMoviesRow() {
+  if (!els.archiveMoviesRow) return;
+  try {
+    const res = await fetch('/api/archive/movies');
+    const data = await res.json();
+    const metas = data.metas || [];
+    els.archiveMoviesRow.innerHTML = '';
+    if (metas.length === 0) {
+      els.archiveMoviesRow.innerHTML = '<div class="muted small" style="padding:16px">No se pudo cargar Internet Archive.</div>';
+      return;
+    }
+    for (const m of metas) {
+      const card = document.createElement('div');
+      card.className = 'poster-card';
+      card.innerHTML = `
+        <div class="poster-img-wrap">
+          <img src="${m.poster}" alt="${m.name}" loading="lazy" />
+          <span class="poster-rating">▶ Gratis</span>
+        </div>
+        <div class="poster-title" title="${m.name}">${m.name}</div>
+        <div class="poster-year">${m.year || 'Dominio público'}</div>
+      `;
+      card.addEventListener('click', () => playArchiveMovie(m));
+      els.archiveMoviesRow.appendChild(card);
+    }
+  } catch {
+    els.archiveMoviesRow.innerHTML = '<div class="muted small" style="padding:16px">No se pudo cargar Internet Archive.</div>';
+  }
+}
+
+async function playArchiveMovie(meta) {
+  try {
+    showToast(`Cargando ${meta.name} desde Internet Archive...`);
+    const res = await fetch(`/api/archive/stream/${encodeURIComponent(meta.archiveId)}`);
+    const data = await res.json();
+    if (!res.ok || !data.streamUrl) throw new Error(data.error || 'Video no disponible');
+
+    clearInterval(state.pollTimer);
+    stopMedia();
+    state.playbackSource = 'direct';
+    state.currentHash = null;
+    state.currentTorrent = null;
+    state.localFilename = null;
+    state.selectedFileIndex = 0;
+    state.currentMediaContext = { title: meta.name, poster: meta.poster || '' };
+
+    els.navPlayerBtn.classList.remove('hidden');
+    switchView('player');
+    els.metadataLoading.classList.add('hidden');
+    els.mediaStage.classList.remove('hidden');
+    els.saveLocalBtn.classList.add('hidden');
+    els.torrentName.textContent = '🏛 Internet Archive (Dominio público)';
+    els.torrentHashDisplay.textContent = meta.archiveId;
+    els.fileList.innerHTML = `<div class="file-item active"><span class="file-icon">🎬</span><div class="file-info"><div class="file-name">${data.filename || meta.name}</div><div class="file-sub"><span>Streaming directo HTTP</span></div></div></div>`;
+    els.overlayTitle.textContent = meta.name;
+    els.overlaySubmeta.textContent = `${meta.year || 'Dominio público'} • Internet Archive`;
+    els.overlaySpeedPill.textContent = '🌐 HTTP Directo';
+    els.overlayPeersPill.textContent = 'Archive.org';
+    els.streamModeBadge.textContent = 'Directo MP4';
+    els.downloadCurrentBtn.href = data.streamUrl;
+    els.copyStreamBtn.dataset.url = data.streamUrl;
+    els.vlcPlaylistBtn.href = data.streamUrl;
+
+    els.videoPlayer.classList.remove('hidden');
+    els.videoTopOverlay.classList.remove('hidden');
+    els.videoBottomOverlay.classList.remove('hidden');
+    els.videoPlayer.src = data.streamUrl;
+    els.videoPlayer.play().catch(() => {});
+  } catch (err) {
+    showToast(`❌ ${err.message}`);
+  }
+}
+
+async function loadDiscoverCatalog() {
+  state.catalogLoaded = true;
+  renderContinueWatching();
+  await Promise.all([
+    fetchCatalogRow('movie', 'top', els.popularMoviesRow),
+    fetchCatalogRow('series', 'top', els.popularSeriesRow),
+    fetchCatalogRow('movie', 'imdbRating', els.topMoviesRow),
+    loadArchiveMoviesRow()
+  ]);
+}
+
+async function runGlobalSearch(query) {
+  const q = query.trim();
+  if (!q) {
+    runDiscoverFilter({ keepSearch: false });
+    return;
+  }
+
+  if (looksLikeTorrentSource(q)) {
+    state.currentMediaContext = null;
+    addSource(q);
+    return;
+  }
+
+  runDiscoverFilter({ keepSearch: true });
+}
+
+els.globalSearchForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  runGlobalSearch(els.globalSearchInput.value);
+});
+
+els.clearSearchBtn.addEventListener('click', () => {
+  els.searchResultsSection.classList.add('hidden');
+  els.globalSearchInput.value = '';
+});
+
+// --- Detail View (Movie / Series + Episodes + Add-on Streams) ---
+async function openDetailView(type, id) {
+  switchView('detail');
+  state.currentMeta = null;
+  state.selectedEpisodeId = null;
+
+  els.detailTitle.textContent = 'Cargando...';
+  els.detailSubmeta.textContent = '';
+  els.detailGenres.innerHTML = '';
+  els.detailDescription.textContent = '';
+  els.detailPoster.removeAttribute('src');
+  els.detailBackdrop.style.backgroundImage = '';
+  els.episodesPanel.classList.add('hidden');
+  els.streamsList.innerHTML = '<div class="row-loading"><div class="spinner"></div></div>';
+
+  try {
+    const res = await fetch(`/api/meta/${type}/${encodeURIComponent(id)}`);
+    if (!res.ok) throw new Error('No se encontraron metadatos');
+    const data = await res.json();
+    const meta = data.meta;
+    if (!meta) throw new Error('Sin metadatos');
+
+    state.currentMeta = { ...meta, type };
+    els.detailTitle.textContent = meta.name || id;
+    updateDetailUserActionButtons();
+    els.detailPoster.src = meta.poster || '';
+    if (meta.background || meta.poster) {
+      els.detailBackdrop.style.backgroundImage = `url('${meta.background || meta.poster}')`;
+    }
+
+    const bits = [];
+    if (meta.releaseInfo || meta.year) bits.push(meta.releaseInfo || meta.year);
+    if (meta.runtime) bits.push(meta.runtime);
+    if (meta.imdbRating) bits.push(`★ ${meta.imdbRating} IMDb`);
+    els.detailSubmeta.textContent = bits.join('  •  ');
+
+    els.detailGenres.innerHTML = '';
+    for (const g of meta.genres || []) {
+      const span = document.createElement('button');
+      span.type = 'button';
+      span.className = 'credit-chip';
+      span.textContent = g;
+      span.title = `Filtrar por género: ${g}`;
+      span.addEventListener('click', () => applyQuickCatalogFilter({ genre: g }));
+      els.detailGenres.appendChild(span);
+    }
+
+    els.detailDescription.textContent = meta.description || 'Sin descripción disponible.';
+
+    // Render clickable Director, Actors, Country chips
+    els.detailCredits.innerHTML = '';
+    const directors = Array.isArray(meta.director) ? meta.director : meta.director ? [meta.director] : [];
+    const actors = Array.isArray(meta.cast) ? meta.cast.slice(0, 6) : [];
+    const countries = meta.country ? String(meta.country).split(',').map((c) => c.trim()).filter(Boolean) : [];
+
+    const addCreditRow = (label, items, field) => {
+      if (!items.length) return;
+      const row = document.createElement('div');
+      row.className = 'credit-row';
+      const lbl = document.createElement('span');
+      lbl.className = 'credit-label';
+      lbl.textContent = `${label}:`;
+      row.appendChild(lbl);
+      for (const val of items) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'credit-chip';
+        chip.textContent = val;
+        chip.addEventListener('click', () => applyQuickCatalogFilter({ [field]: val }));
+        row.appendChild(chip);
+      }
+      els.detailCredits.appendChild(row);
+    };
+
+    addCreditRow('Director', directors, 'director');
+    addCreditRow('Reparto', actors, 'actor');
+    addCreditRow('País', countries, 'country');
+
+    if (type === 'series' && Array.isArray(meta.videos) && meta.videos.length > 0) {
+      setupSeriesEpisodes(meta);
+    } else {
+      els.episodesPanel.classList.add('hidden');
+      els.streamsTargetLabel.textContent = meta.name;
+      loadStreamsForTarget('movie', meta.id, meta.name);
+    }
+  } catch (err) {
+    els.detailTitle.textContent = 'Error cargando título';
+    els.detailDescription.textContent = err.message;
+    els.streamsList.innerHTML = '';
+  }
+}
+
+function setupSeriesEpisodes(meta) {
+  els.episodesPanel.classList.remove('hidden');
+  const seasonsMap = new Map();
+  for (const ep of meta.videos) {
+    const sNum = ep.season ?? 1;
+    if (!seasonsMap.has(sNum)) seasonsMap.set(sNum, []);
+    seasonsMap.get(sNum).push(ep);
+  }
+
+  const seasonNums = Array.from(seasonsMap.keys()).sort((a, b) => (a === 0 ? 1 : b === 0 ? -1 : a - b));
+  els.seasonSelect.innerHTML = '';
+  for (const sNum of seasonNums) {
+    const opt = document.createElement('option');
+    opt.value = String(sNum);
+    opt.textContent = sNum === 0 ? 'Especiales' : `Temporada ${sNum}`;
+    els.seasonSelect.appendChild(opt);
+  }
+
+  const renderSeason = (sNum) => {
+    const eps = (seasonsMap.get(sNum) || []).sort((a, b) => (a.episode || 0) - (b.episode || 0));
+    els.episodesList.innerHTML = '';
+    for (const ep of eps) {
+      const card = document.createElement('div');
+      card.className = `episode-card ${ep.id === state.selectedEpisodeId ? 'active' : ''}`;
+      const epCode = `T${ep.season ?? 1} E${ep.episode ?? ep.number ?? '?'}`;
+      const epWatched = isInList(STORAGE_KEYS.WATCHED, 'episode', ep.id);
+      card.innerHTML = `
+        ${ep.thumbnail ? `<img class="episode-thumb" src="${ep.thumbnail}" alt="" loading="lazy" />` : `<div class="episode-thumb"></div>`}
+        <div class="episode-info">
+          <div class="episode-title">${epCode} · ${ep.title || ep.name || 'Episodio'}</div>
+          <div class="episode-overview">${ep.overview || ''}</div>
+        </div>
+        <button type="button" class="ep-watched-btn ${epWatched ? 'watched' : ''}" title="Marcar episodio como visto">${epWatched ? '✓ Visto' : '✓'}</button>
+      `;
+      card.querySelector('.ep-watched-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        const nowWatched = toggleInList(STORAGE_KEYS.WATCHED, {
+          id: ep.id,
+          type: 'episode',
+          name: `${meta.name} — ${epCode}`,
+          poster: meta.poster || '',
+          year: meta.releaseInfo || meta.year || ''
+        });
+        showToast(nowWatched ? `Episodio marcado como visto: ${epCode}` : `Desmarcado: ${epCode}`);
+        renderSeason(sNum);
+      });
+      card.addEventListener('click', () => {
+        state.selectedEpisodeId = ep.id;
+        renderSeason(sNum);
+        const label = `${meta.name} — ${epCode} ${ep.title || ep.name || ''}`;
+        els.streamsTargetLabel.textContent = label;
+        loadStreamsForTarget('series', ep.id, label);
+      });
+      els.episodesList.appendChild(card);
+    }
+
+    // Auto-select first episode if none selected
+    if (!state.selectedEpisodeId && eps[0]) {
+      const first = eps[0];
+      state.selectedEpisodeId = first.id;
+      const epCode = `T${first.season ?? 1} E${first.episode ?? first.number ?? '?'}`;
+      const label = `${meta.name} — ${epCode} ${first.title || first.name || ''}`;
+      els.streamsTargetLabel.textContent = label;
+      renderSeason(sNum);
+      loadStreamsForTarget('series', first.id, label);
+    }
+  };
+
+  els.seasonSelect.onchange = () => {
+    state.selectedEpisodeId = null;
+    renderSeason(Number(els.seasonSelect.value));
+  };
+
+  renderSeason(seasonNums[0]);
+}
+
+// --- Stream Size Parser & Connection-Aware Prioritization ---
+const ONE_GB = 1024 * 1024 * 1024;
+
+function parseStreamSizeBytes(stream) {
+  if (stream?.behaviorHints?.videoSize && Number(stream.behaviorHints.videoSize) > 0) {
+    return Number(stream.behaviorHints.videoSize);
+  }
+  const text = `${stream?.title || ''} ${stream?.description || ''} ${stream?.name || ''}`;
+  const match = text.match(/(\d+(?:[.,]\d+)?)\s*(TB|TiB|GB|GiB|MB|MiB)\b/i);
+  if (!match) return 0;
+
+  const val = parseFloat(match[1].replace(',', '.'));
+  const unit = match[2].toUpperCase();
+  if (!Number.isFinite(val) || val <= 0) return 0;
+  if (unit.startsWith('T')) return Math.round(val * 1024 * 1024 * 1024 * 1024);
+  if (unit.startsWith('G')) return Math.round(val * 1024 * 1024 * 1024);
+  if (unit.startsWith('M')) return Math.round(val * 1024 * 1024);
+  return 0;
+}
+
+function getConnectionBudgetInfo() {
+  const profile = els.connectionProfileSelect?.value || 'auto';
+  const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  const downlinkMbps = Number(conn?.downlink) || 0;
+
+  let maxBytes = 2.5 * ONE_GB;
+  let label = '📶 Conexión: Media (~1–2.5 GB)';
+
+  if (profile === 'slow') {
+    maxBytes = 1.6 * ONE_GB;
+    label = '📶 Perfil: Lenta (ideal 1–1.6 GB)';
+  } else if (profile === 'medium') {
+    maxBytes = 2.5 * ONE_GB;
+    label = '📶 Perfil: Media (ideal 1–2.5 GB)';
+  } else if (profile === 'fast') {
+    maxBytes = 5.0 * ONE_GB;
+    label = '📶 Perfil: Rápida (ideal 1–5 GB)';
+  } else if (profile === 'unlimited') {
+    maxBytes = Infinity;
+    label = '📶 Perfil: Sin límite';
+  } else {
+    // Auto based on browser Network Information API
+    if (downlinkMbps > 0 && downlinkMbps < 5) {
+      maxBytes = 1.6 * ONE_GB;
+      label = `📶 Red: ~${downlinkMbps.toFixed(1)} Mbps (ideal 1–1.6 GB)`;
+    } else if (downlinkMbps >= 5 && downlinkMbps < 15) {
+      maxBytes = 2.5 * ONE_GB;
+      label = `📶 Red: ~${downlinkMbps.toFixed(0)} Mbps (ideal 1–2.5 GB)`;
+    } else if (downlinkMbps >= 15 && downlinkMbps < 40) {
+      maxBytes = 4.5 * ONE_GB;
+      label = `📶 Red: ~${downlinkMbps.toFixed(0)} Mbps (ideal 1–4.5 GB)`;
+    } else if (downlinkMbps >= 40) {
+      maxBytes = 8.0 * ONE_GB;
+      label = `📶 Red: ~${downlinkMbps.toFixed(0)} Mbps (ideal 1–8 GB)`;
+    } else {
+      maxBytes = 2.5 * ONE_GB;
+      label = '📶 Conexión: Auto (ideal 1–2.5 GB)';
+    }
+  }
+
+  if (els.connectionInfoBadge) {
+    els.connectionInfoBadge.textContent = label;
+  }
+  return { maxBytes, label };
+}
+
+function parseStreamQuality(stream) {
+  const text = `${stream?.name || ''} ${stream?.title || ''} ${stream?.description || ''}`;
+  const isCam = /\b(cam|hdcam|ts|hdts|telesync|telecine|scr|dvdscr|r5|workprint)\b/i.test(text);
+  const is4k = /\b(2160p|4k|uhd)\b/i.test(text);
+  const is1080 = /\b1080p?\b/i.test(text);
+  const is720 = /\b720p?\b/i.test(text);
+  const isSd = /\b(480p|360p|sd|dvdrip|xvid)\b/i.test(text);
+  const is3d = /\b(3d|sbs|hsbs|hou)\b/i.test(text);
+  const isHdr = /\b(hdr|hdr10|hdr10\+|dolby[\s._-]?vision|dv)\b/i.test(text);
+
+  let label = '';
+  let rank = 1;
+  if (isCam) { label = 'CAM/TS'; rank = 0; }
+  else if (is4k) { label = '4K'; rank = 4; }
+  else if (is1080) { label = '1080p'; rank = 3; }
+  else if (is720) { label = '720p'; rank = 2; }
+  else if (isSd) { label = 'SD'; rank = 1; }
+
+  return { label, rank, isCam, is4k, is3d, isSd, isHdr };
+}
+
+function parseStreamSeeders(stream) {
+  const text = `${stream?.title || ''} ${stream?.description || ''} ${stream?.name || ''}`;
+  const m = text.match(/(?:👤|👥|seeders?[:\s]*|seeds?[:\s]*|\bS[:\s]+)(\d+)/i);
+  return m ? parseInt(m[1], 10) : 0;
+}
+
+function parseStreamLanguages(stream) {
+  const text = `${stream?.name || ''} ${stream?.title || ''} ${stream?.description || ''}`;
+  const langs = new Set();
+  if (/🇪🇸|🇲🇽|\b(spanish|espanol|español|castellano|latino|lat|esp|spa|dual)\b/i.test(text)) langs.add('es');
+  if (/🇲🇽|\b(latino|lat|latin)\b/i.test(text)) langs.add('lat');
+  if (/🇬🇧|🇺🇸|\b(english|eng|en)\b/i.test(text)) langs.add('en');
+  if (/🇮🇹|\b(italian|italiano|ita)\b/i.test(text)) langs.add('it');
+  if (/🇫🇷|\b(french|francais|français|fre|fra|vff|vfq)\b/i.test(text)) langs.add('fr');
+  if (/🇯🇵|\b(japanese|japones|japonés|jpn|jap)\b/i.test(text)) langs.add('ja');
+  return langs;
+}
+
+function getExcludedQualities() {
+  const set = new Set();
+  els.excludeQualityRow?.querySelectorAll('input[type="checkbox"]:checked').forEach((cb) => set.add(cb.value));
+  return set;
+}
+
+function sortAndClassifyStreams(streams) {
+  const { maxBytes } = getConnectionBudgetInfo();
+  const sortMode = els.streamSortSelect?.value || 'recommended';
+  const priorityLang = els.priorityLangSelect?.value || '';
+  const excluded = getExcludedQualities();
+
+  const enriched = streams
+    .map((s) => {
+      const sizeBytes = parseStreamSizeBytes(s);
+      const qual = parseStreamQuality(s);
+      const seeders = parseStreamSeeders(s);
+      const langs = parseStreamLanguages(s);
+      const langMatch = priorityLang ? (langs.has(priorityLang) ? 1 : 0) : 0;
+
+      let tier = 4;
+      let fitLabel = '';
+      let fitClass = '';
+
+      if (sizeBytes > 0) {
+        if (sizeBytes >= ONE_GB && sizeBytes <= maxBytes) {
+          tier = 1;
+          fitLabel = '⚡ Ideal conexión';
+          fitClass = 'fit-ideal';
+        } else if (sizeBytes < ONE_GB) {
+          tier = 2;
+          fitLabel = '✅ Ligera (< 1 GB)';
+          fitClass = 'fit-light';
+        } else {
+          tier = 3;
+          fitLabel = '⚠ Pesada';
+          fitClass = 'fit-heavy';
+        }
+      }
+      return { ...s, _sizeBytes: sizeBytes, _qual: qual, _seeders: seeders, _langs: langs, _langMatch: langMatch, _tier: tier, _fitLabel: fitLabel, _fitClass: fitClass };
+    })
+    .filter((s) => {
+      if (excluded.has('cam') && s._qual.isCam) return false;
+      if (excluded.has('4k') && s._qual.is4k) return false;
+      if (excluded.has('3d') && s._qual.is3d) return false;
+      if (excluded.has('sd') && s._qual.isSd) return false;
+      if (excluded.has('hdr') && s._qual.isHdr) return false;
+      return true;
+    });
+
+  enriched.sort((a, b) => {
+    // Priority language always bubbles matching streams to top
+    if (priorityLang && a._langMatch !== b._langMatch) {
+      return b._langMatch - a._langMatch;
+    }
+
+    if (sortMode === 'quality-seeders') {
+      if (a._qual.rank !== b._qual.rank) return b._qual.rank - a._qual.rank;
+      if (a._seeders !== b._seeders) return b._seeders - a._seeders;
+      return (a._sizeBytes || Infinity) - (b._sizeBytes || Infinity);
+    }
+    if (sortMode === 'seeders') {
+      if (a._seeders !== b._seeders) return b._seeders - a._seeders;
+      return b._qual.rank - a._qual.rank;
+    }
+    if (sortMode === 'size-asc') {
+      return (a._sizeBytes || Infinity) - (b._sizeBytes || Infinity);
+    }
+    if (sortMode === 'size-desc') {
+      return (b._sizeBytes || 0) - (a._sizeBytes || 0);
+    }
+    // Default recommended: connection-aware (~1 GB+ lightest first)
+    if (a._tier !== b._tier) return a._tier - b._tier;
+    if (a._tier === 2) return b._sizeBytes - a._sizeBytes;
+    return (a._sizeBytes || Infinity) - (b._sizeBytes || Infinity);
+  });
+
+  return enriched;
+}
+
+function renderStreamsList() {
+  const streams = sortAndClassifyStreams(state.lastLoadedStreams || []);
+  const displayTitle = state.lastStreamDisplayTitle || state.currentMeta?.name || '';
+  els.streamsList.innerHTML = '';
+
+  if (streams.length === 0) {
+    const hadRaw = (state.lastLoadedStreams || []).length > 0;
+    els.streamsList.innerHTML = `
+      <div class="streams-empty">
+        <div>${hadRaw ? 'Todas las fuentes fueron ocultadas por tus filtros de exclusión de calidad.' : 'Tus complementos no devolvieron fuentes para este título.'}</div>
+      </div>
+    `;
+    return;
+  }
+
+  for (const s of streams) {
+    const card = document.createElement('div');
+    card.className = 'stream-card';
+    const qualHtml = s._qual.label ? `<span class="qual-badge">${s._qual.label}${s._qual.isHdr ? ' HDR' : ''}</span>` : '';
+    const seedHtml = s._seeders > 0 ? `<span class="seed-badge">👤 ${s._seeders}</span>` : '';
+    const langHtml = s._langMatch ? `<span class="lang-badge">🌐 Idioma prioritario</span>` : '';
+    const sizeBadgeHtml = s._sizeBytes
+      ? `<span class="size-badge">💾 ${formatBytes(s._sizeBytes)}</span>`
+      : '';
+    const fitBadgeHtml = s._fitLabel
+      ? `<span class="fit-badge ${s._fitClass}">${s._fitLabel}</span>`
+      : '';
+
+    card.innerHTML = `
+      <div class="stream-card-top">
+        <span class="stream-name">${s.name || 'Stream'}</span>
+        <span class="stream-addon-tag">${s._addonName}</span>
+      </div>
+      <div class="stream-badges">${qualHtml}${sizeBadgeHtml}${seedHtml}${langHtml}${fitBadgeHtml}</div>
+      <div class="stream-title">${s.title || s.description || s.infoHash || s.url || ''}</div>
+    `;
+
+    card.addEventListener('click', () => {
+      if (s.infoHash) {
+        state.pendingFileIdx = Number.isInteger(s.fileIdx) ? s.fileIdx : null;
+        state.pendingStartSec = 0;
+        state.currentMediaContext = {
+          title: displayTitle,
+          poster: state.currentMeta?.poster || '',
+          imdbId: state.currentMeta?.id || '',
+          type: state.currentMeta?.type || 'movie'
+        };
+        addSource(s.infoHash);
+      } else if (s.url) {
+        window.open(s.url, '_blank', 'noopener');
+      } else {
+        showToast('Esta fuente no contiene un InfoHash ni URL reproducible.');
+      }
+    });
+
+    els.streamsList.appendChild(card);
+  }
+}
+
+els.connectionProfileSelect.addEventListener('change', () => {
+  try {
+    localStorage.setItem(STORAGE_KEYS.CONN_PROFILE, els.connectionProfileSelect.value);
+  } catch { /* ignore */ }
+  getConnectionBudgetInfo();
+  if (state.lastLoadedStreams.length > 0) renderStreamsList();
+});
+
+els.streamSortSelect.addEventListener('change', () => {
+  try {
+    localStorage.setItem(STORAGE_KEYS.STREAM_SORT, els.streamSortSelect.value);
+  } catch { /* ignore */ }
+  if (state.lastLoadedStreams.length > 0) renderStreamsList();
+});
+
+els.priorityLangSelect.addEventListener('change', () => {
+  try {
+    localStorage.setItem(STORAGE_KEYS.PRIORITY_LANG, els.priorityLangSelect.value);
+  } catch { /* ignore */ }
+  if (state.lastLoadedStreams.length > 0) renderStreamsList();
+});
+
+els.excludeQualityRow.addEventListener('change', () => {
+  const list = Array.from(getExcludedQualities());
+  try {
+    localStorage.setItem(STORAGE_KEYS.EXCLUDED_QUALS, JSON.stringify(list));
+  } catch { /* ignore */ }
+  if (state.lastLoadedStreams.length > 0) renderStreamsList();
+});
+
+async function loadStreamsForTarget(type, targetId, displayTitle) {
+  state.lastStreamDisplayTitle = displayTitle;
+  state.lastLoadedStreams = [];
+  getConnectionBudgetInfo();
+
+  const streamAddons = state.addons.filter((a) => {
+    const res = a.manifest?.resources || [];
+    return res.some((r) => (typeof r === 'string' ? r === 'stream' : r?.name === 'stream'));
+  });
+
+  if (streamAddons.length === 0) {
+    els.streamsList.innerHTML = `
+      <div class="streams-empty">
+        <div>No tienes complementos de streaming instalados todavía.</div>
+        <button type="button" class="btn btn-primary btn-sm" id="goAddonsEmptyBtn">🧩 Configurar Add-ons</button>
+      </div>
+    `;
+    document.getElementById('goAddonsEmptyBtn')?.addEventListener('click', () => switchView('addons'));
+    return;
+  }
+
+  els.streamsList.innerHTML = '<div class="row-loading"><div class="spinner"></div></div>';
+
+  const results = await Promise.all(
+    streamAddons.map(async (addon) => {
+      try {
+        const qs = new URLSearchParams({ baseUrl: addon.baseUrl, type, id: targetId });
+        const r = await fetch(`/api/addon/streams?${qs.toString()}`);
+        const data = await r.json();
+        return (data.streams || []).map((s) => ({ ...s, _addonName: addon.manifest.name }));
+      } catch {
+        return [];
+      }
+    })
+  );
+
+  state.lastLoadedStreams = results.flat();
+  renderStreamsList();
+}
+
+els.detailBackBtn.addEventListener('click', () => switchView('discover'));
+
+els.detailFavBtn.addEventListener('click', () => {
+  const m = state.currentMeta;
+  if (!m) return;
+  const added = toggleInList(STORAGE_KEYS.FAVORITES, {
+    id: m.id,
+    type: m.type,
+    name: m.name,
+    poster: m.poster || '',
+    year: m.releaseInfo || m.year || '',
+    imdbRating: m.imdbRating || '',
+    country: m.country || ''
+  });
+  updateDetailUserActionButtons();
+  showToast(added ? `⭐ Añadida a Favoritos: ${m.name}` : `Quitada de Favoritos: ${m.name}`);
+});
+
+els.detailWatchlistBtn.addEventListener('click', () => {
+  const m = state.currentMeta;
+  if (!m) return;
+  const added = toggleInList(STORAGE_KEYS.WATCHLIST, {
+    id: m.id,
+    type: m.type,
+    name: m.name,
+    poster: m.poster || '',
+    year: m.releaseInfo || m.year || '',
+    imdbRating: m.imdbRating || '',
+    country: m.country || ''
+  });
+  updateDetailUserActionButtons();
+  showToast(added ? `📌 Guardada en "Para ver": ${m.name}` : `Quitada de "Para ver": ${m.name}`);
+});
+
+els.detailWatchedBtn.addEventListener('click', () => {
+  const m = state.currentMeta;
+  if (!m) return;
+  const added = toggleInList(STORAGE_KEYS.WATCHED, {
+    id: m.id,
+    type: m.type,
+    name: m.name,
+    poster: m.poster || '',
+    year: m.releaseInfo || m.year || '',
+    imdbRating: m.imdbRating || '',
+    country: m.country || ''
+  });
+  updateDetailUserActionButtons();
+  showToast(added ? `✓ Marcada como vista: ${m.name}` : `Desmarcada: ${m.name}`);
+});
+
+els.detailMagnetForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const val = els.detailMagnetInput.value.trim();
+  if (!val) return;
+  state.currentMediaContext = {
+    title: els.streamsTargetLabel.textContent || state.currentMeta?.name || '',
+    poster: state.currentMeta?.poster || ''
+  };
+  addSource(val);
+  els.detailMagnetInput.value = '';
+});
+
+// --- Add-ons Manager (Stremio Protocol) ---
+function loadAddonsFromStorage() {
+  try {
+    state.addons = JSON.parse(localStorage.getItem(STORAGE_KEYS.ADDONS) || '[]');
+  } catch {
+    state.addons = [];
+  }
+}
+
+function saveAddonsToStorage() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.ADDONS, JSON.stringify(state.addons));
+  } catch {
+    // ignore
+  }
+}
+
+function renderInstalledAddons() {
+  els.installedAddonsList.innerHTML = '';
+
+  // Always show built-in Cinemeta card
+  const builtIn = document.createElement('div');
+  builtIn.className = 'addon-card';
+  builtIn.innerHTML = `
+    <div class="addon-card-info">
+      <h3>Cinemeta <span class="section-badge">Integrado</span></h3>
+      <p>Catálogo oficial de metadatos de películas y series de Stremio (portadas, búsqueda, temporadas y episodios).</p>
+      <code>https://v3-cinemeta.strem.io/manifest.json</code>
+    </div>
+  `;
+  els.installedAddonsList.appendChild(builtIn);
+
+  if (state.addons.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'streams-empty';
+    empty.textContent = 'Aún no has instalado complementos adicionales. Pega arriba la URL de un manifest.json compatible con Stremio.';
+    els.installedAddonsList.appendChild(empty);
+    return;
+  }
+
+  for (const addon of state.addons) {
+    const card = document.createElement('div');
+    card.className = 'addon-card';
+    card.innerHTML = `
+      <div class="addon-card-info">
+        <h3>${addon.manifest.name} <span class="section-badge">v${addon.manifest.version || '1.0'}</span></h3>
+        <p>${addon.manifest.description || 'Complemento compatible con Stremio'}</p>
+        <code>${addon.baseUrl}/manifest.json</code>
+      </div>
+      <button type="button" class="btn btn-danger btn-xs">Desinstalar</button>
+    `;
+    card.querySelector('button').addEventListener('click', () => {
+      state.addons = state.addons.filter((a) => a.baseUrl !== addon.baseUrl);
+      saveAddonsToStorage();
+      renderInstalledAddons();
+      showToast(`Complemento eliminado: ${addon.manifest.name}`);
+    });
+    els.installedAddonsList.appendChild(card);
+  }
+}
+
+async function installManifestUrl(url, silent = false) {
+  const res = await fetch(`/api/addon/manifest?url=${encodeURIComponent(url)}`);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'No se pudo instalar el complemento');
+
+  state.addons = state.addons.filter((a) => a.baseUrl !== data.baseUrl);
+  state.addons.push({ baseUrl: data.baseUrl, manifest: data.manifest });
+  saveAddonsToStorage();
+  renderInstalledAddons();
+  if (!silent) showToast(`✅ Instalado: ${data.manifest.name}`);
+  return data;
+}
+
+async function loadDefaultAddonsFromConfig(force = false) {
+  if (!force && state.addons.length > 0) return;
+  try {
+    const res = await fetch('/default-addons.json', { cache: 'no-store' });
+    if (!res.ok) return;
+    const cfg = await res.json();
+    const urls = Array.isArray(cfg?.manifests) ? cfg.manifests : [];
+    let installedCount = 0;
+    for (const u of urls) {
+      if (!u || typeof u !== 'string') continue;
+      try {
+        await installManifestUrl(u.trim(), true);
+        installedCount++;
+      } catch { /* ignore unreachable default */ }
+    }
+    if (force) {
+      showToast(installedCount > 0
+        ? `✅ Cargados ${installedCount} complemento(s) desde default-addons.json`
+        : 'No se encontraron manifests válidos en default-addons.json');
+    }
+  } catch { /* ignore */ }
+}
+
+els.reloadDefaultAddonsBtn?.addEventListener('click', () => loadDefaultAddonsFromConfig(true));
+
+els.exportAddonsBtn?.addEventListener('click', () => {
+  const payload = {
+    description: 'Configuración de manifests por defecto para trocoTV (puedes guardar este archivo como public/default-addons.json)',
+    manifests: state.addons.map((a) => `${a.baseUrl}/manifest.json`)
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'default-addons.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast('Exportado default-addons.json');
+});
+
+els.importAddonsInput?.addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const cfg = JSON.parse(await file.text());
+    const urls = Array.isArray(cfg?.manifests) ? cfg.manifests : Array.isArray(cfg) ? cfg : [];
+    let count = 0;
+    for (const u of urls) {
+      if (typeof u === 'string' && u.trim()) {
+        try {
+          await installManifestUrl(u.trim(), true);
+          count++;
+        } catch { /* skip invalid */ }
+      }
+    }
+    showToast(`✅ Importados ${count} complemento(s)`);
+  } catch {
+    showToast('❌ Archivo JSON inválido');
+  }
+  e.target.value = '';
+});
+
+els.installAddonForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const url = els.addonUrlInput.value.trim();
+  if (!url) return;
+
+  try {
+    showToast('Verificando manifest.json...');
+    await installManifestUrl(url, false);
+    els.addonUrlInput.value = '';
+  } catch (err) {
+    showToast(`❌ ${err.message}`);
+  }
+});
+
+// --- WebVTT Parser & Progressive Subtitle Engine ---
+function parseVttTimestamp(ts) {
+  const parts = ts.trim().replace(',', '.').split(':');
+  if (parts.length === 3) {
+    return parseFloat(parts[0]) * 3600 + parseFloat(parts[1]) * 60 + parseFloat(parts[2]);
+  }
+  if (parts.length === 2) {
+    return parseFloat(parts[0]) * 60 + parseFloat(parts[1]);
+  }
+  return NaN;
+}
+
+function convertSrtToVttClient(srtText) {
+  const cleaned = srtText
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2');
+  return `WEBVTT\n\n${cleaned}`;
+}
+
+function parseVttBlocks(vttText, timeShift = 0) {
+  const cues = [];
+  const normalized = vttText.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const blocks = normalized.split(/\n{2,}/);
+
+  for (const block of blocks) {
+    const lines = block.split('\n').map((l) => l.trimEnd());
+    const timingLineIdx = lines.findIndex((l) => l.includes('-->'));
+    if (timingLineIdx === -1) continue;
+
+    const timingLine = lines[timingLineIdx];
+    const [rawStart, rawEndRest] = timingLine.split('-->');
+    if (!rawStart || !rawEndRest) continue;
+
+    const rawEnd = rawEndRest.trim().split(/\s+/)[0];
+    const start = parseVttTimestamp(rawStart) + timeShift;
+    const end = parseVttTimestamp(rawEnd) + timeShift;
+    const text = lines.slice(timingLineIdx + 1).join('\n').trim();
+
+    if (Number.isFinite(start) && Number.isFinite(end) && end > start && text) {
+      cues.push({ start: Math.max(0, start), end: Math.max(0.1, end), text });
+    }
+  }
+  return cues;
+}
+
+function clearActiveSubtitles() {
+  if (state.subAbortController) {
+    state.subAbortController.abort();
+    state.subAbortController = null;
+  }
+  if (els.videoPlayer.textTracks) {
+    for (let i = 0; i < els.videoPlayer.textTracks.length; i++) {
+      const tr = els.videoPlayer.textTracks[i];
+      tr.mode = 'disabled';
+      if (tr.cues) {
+        while (tr.cues.length > 0) tr.removeCue(tr.cues[0]);
+      }
+    }
+  }
+  els.videoPlayer.querySelectorAll('track').forEach((t) => t.remove());
+  state.activeTextTrack = null;
+  state.activeRawCues = [];
+}
+
+function getOrCreateTextTrack(label = 'Subtítulos', lang = 'es') {
+  clearActiveSubtitles();
+  const track = els.videoPlayer.addTextTrack('subtitles', label, lang);
+  track.mode = 'showing';
+  state.activeTextTrack = track;
+  return track;
+}
+
+function formatOffsetLabel(sec) {
+  const rounded = Math.round(sec * 10) / 10;
+  return `${rounded > 0 ? '+' : ''}${rounded.toFixed(1)}s`;
+}
+
+function rebuildActiveTrackCues() {
+  const track = state.activeTextTrack;
+  if (!track) return;
+  if (track.cues) {
+    while (track.cues.length > 0) track.removeCue(track.cues[0]);
+  }
+  const CueCtor = window.VTTCue || window.TextTrackCue;
+  if (!CueCtor) return;
+
+  const off = state.subtitleOffsetSec || 0;
+  for (const cueData of state.activeRawCues) {
+    const s = cueData.start + off;
+    const e = cueData.end + off;
+    if (e > 0 && e > s) {
+      try {
+        track.addCue(new CueCtor(Math.max(0, s), Math.max(0.05, e), cueData.text));
+      } catch { /* ignore */ }
+    }
+  }
+}
+
+function setSubtitleOffset(newOffsetSec, notify = true) {
+  state.subtitleOffsetSec = Math.round(newOffsetSec * 10) / 10;
+  els.subOffsetResetBtn.textContent = formatOffsetLabel(state.subtitleOffsetSec);
+  rebuildActiveTrackCues();
+  if (notify) {
+    showToast(`Sincronización de subtítulos: ${formatOffsetLabel(state.subtitleOffsetSec)}`);
+  }
+}
+
+function addCueToTrack(track, cueData) {
+  if (!track || track !== state.activeTextTrack) return;
+  state.activeRawCues.push(cueData);
+  try {
+    const CueCtor = window.VTTCue || window.TextTrackCue;
+    const off = state.subtitleOffsetSec || 0;
+    const s = cueData.start + off;
+    const e = cueData.end + off;
+    if (CueCtor && e > 0 && e > s) {
+      track.addCue(new CueCtor(Math.max(0, s), Math.max(0.05, e), cueData.text));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+async function activateSubtitleChoice(choice) {
+  state.activeSubChoice = choice || '';
+  clearActiveSubtitles();
+  if (!choice) return;
+
+  const isLocal = state.playbackSource === 'local' && state.localFilename;
+  const t = state.currentTorrent;
+  if (!isLocal && (!t || state.selectedFileIndex === null)) return;
+
+  if (choice === 'local' && state.localSubVttText) {
+    const track = getOrCreateTextTrack('Subtítulo local', 'es');
+    const shift = state.isTranscoded ? -state.seekOffset : 0;
+    const cues = parseVttBlocks(state.localSubVttText, shift);
+    for (const c of cues) addCueToTrack(track, c);
+    showToast(`Subtítulos locales activos (${cues.length} líneas)`);
+    return;
+  }
+
+  if (choice.startsWith('opensub:')) {
+    const subUrl = choice.slice('opensub:'.length);
+    const track = getOrCreateTextTrack('OpenSubtitles', 'es');
+    const controller = new AbortController();
+    state.subAbortController = controller;
+    try {
+      showToast('Descargando subtítulo de OpenSubtitles...');
+      const res = await fetch(`/api/opensubtitles/fetch?url=${encodeURIComponent(subUrl)}`, { signal: controller.signal });
+      if (!res.ok) throw new Error('No se pudo descargar el subtítulo');
+      const vttText = await res.text();
+      const shift = state.isTranscoded ? -state.seekOffset : 0;
+      const cues = parseVttBlocks(vttText, shift);
+      for (const c of cues) addCueToTrack(track, c);
+      showToast(`🌐 OpenSubtitles activo (${cues.length} líneas)`);
+    } catch (err) {
+      if (err.name !== 'AbortError') showToast(`❌ ${err.message}`);
+    }
+    return;
+  }
+
+  if (choice.startsWith('external:')) {
+    const fileIdx = Number(choice.split(':')[1]);
+    const track = getOrCreateTextTrack('Subtítulo externo', 'es');
+    const controller = new AbortController();
+    state.subAbortController = controller;
+    try {
+      const res = await fetch(`/api/torrents/${t.infoHash}/subtitles/${fileIdx}`, { signal: controller.signal });
+      if (!res.ok) throw new Error('No se pudo descargar el subtítulo');
+      const vttText = await res.text();
+      const shift = state.isTranscoded ? -state.seekOffset : 0;
+      const cues = parseVttBlocks(vttText, shift);
+      for (const c of cues) addCueToTrack(track, c);
+      showToast(`Subtítulos cargados (${cues.length} líneas)`);
+    } catch (err) {
+      if (err.name !== 'AbortError') showToast(`❌ ${err.message}`);
+    }
+    return;
+  }
+
+  if (choice.startsWith('embedded:')) {
+    const subIdx = Number(choice.split(':')[1]);
+    const subMeta = state.probe?.subtitleTracks?.[subIdx];
+    const track = getOrCreateTextTrack(subMeta?.label || 'Subtítulo', subMeta?.language || 'es');
+    const controller = new AbortController();
+    state.subAbortController = controller;
+
+    const startSec = state.isTranscoded ? state.seekOffset : 0;
+    const url = state.playbackSource === 'local' && state.localFilename
+      ? `/api/library/embedded-sub/${encodeURIComponent(state.localFilename)}/${subIdx}?start=${startSec}`
+      : `/api/torrents/${t.infoHash}/embedded-sub/${state.selectedFileIndex}/${subIdx}?start=${startSec}`;
+    showToast(`Cargando subtítulos: ${subMeta?.label || 'Pista ' + (subIdx + 1)}...`);
+
+    try {
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok || !res.body) throw new Error('Error al extraer subtítulos embebidos');
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+      let firstCueShown = false;
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done || controller.signal.aborted) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        buffer = buffer.replace(/\r\n/g, '\n');
+        const parts = buffer.split('\n\n');
+        buffer = parts.pop() || '';
+
+        for (const block of parts) {
+          for (const c of parseVttBlocks(block, 0)) {
+            addCueToTrack(track, c);
+            if (!firstCueShown) {
+              firstCueShown = true;
+              showToast(`💬 Subtítulos activos: ${subMeta?.label || 'Pista ' + (subIdx + 1)}`);
+            }
+          }
+        }
+      }
+
+      if (buffer.trim() && !controller.signal.aborted) {
+        for (const c of parseVttBlocks(buffer, 0)) addCueToTrack(track, c);
+      }
+    } catch (err) {
+      if (err.name !== 'AbortError') console.error('Embedded subtitle stream error:', err);
+    }
+  }
+}
+
+// --- Torrent API & Player ---
+async function addSource(source) {
+  const trimmed = String(source || '').trim();
+  if (!trimmed) return;
+
+  try {
+    showToast('Cargando torrent...');
+    const res = await fetch('/api/torrents', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source: trimmed })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Error al cargar torrent');
+
+    openTorrentView(data);
+    refreshActiveTorrents();
+  } catch (err) {
+    showToast(`❌ ${err.message}`);
+  }
+}
+
+async function uploadTorrentFile(file) {
+  if (!file) return;
+  const formData = new FormData();
+  formData.append('torrent', file);
+
+  try {
+    showToast(`Subiendo ${file.name}...`);
+    const res = await fetch('/api/torrents/upload', { method: 'POST', body: formData });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Error al procesar .torrent');
+
+    state.currentMediaContext = null;
+    openTorrentView(data);
+    refreshActiveTorrents();
+  } catch (err) {
+    showToast(`❌ ${err.message}`);
+  }
+}
+
+async function refreshActiveTorrents() {
+  try {
+    const res = await fetch('/api/torrents');
+    const { torrents } = await res.json();
+    if (!torrents || torrents.length === 0) {
+      els.activeTorrentsBar.classList.add('hidden');
+      return;
+    }
+
+    els.activeTorrentsBar.classList.remove('hidden');
+    els.activeTorrentsBar.innerHTML = '';
+    for (const t of torrents) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `active-pill ${t.infoHash === state.currentHash && state.activeView === 'player' ? 'active' : ''}`;
+      btn.textContent = `▶ ${t.name.slice(0, 34)}${t.name.length > 34 ? '…' : ''} (${(t.progress * 100).toFixed(0)}%)`;
+      btn.addEventListener('click', () => openTorrentView(t));
+      els.activeTorrentsBar.appendChild(btn);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function openTorrentView(torrentData) {
+  const isNewTorrent = state.playbackSource !== 'torrent' || state.currentHash !== torrentData.infoHash;
+  state.playbackSource = 'torrent';
+  state.localFilename = null;
+  els.saveLocalBtn.classList.remove('hidden');
+  state.currentHash = torrentData.infoHash;
+  state.currentTorrent = torrentData;
+
+  if (isNewTorrent) {
+    state.selectedFileIndex = null;
+    stopMedia();
+    window.history.pushState({ hash: torrentData.infoHash }, '', `/es/${torrentData.infoHash}`);
+  }
+
+  els.navPlayerBtn.classList.remove('hidden');
+  switchView('player');
+  updateTorrentUI(torrentData);
+  startPolling();
+}
+
+function startPolling() {
+  clearInterval(state.pollTimer);
+  state.pollTimer = setInterval(async () => {
+    if (!state.currentHash) return;
+    try {
+      const res = await fetch(`/api/torrents/${state.currentHash}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      state.currentTorrent = data;
+      updateTorrentUI(data);
+      refreshActiveTorrents();
+    } catch {
+      // ignore
+    }
+  }, 1500);
+}
+
+function updateTorrentUI(t) {
+  els.torrentName.textContent = t.name;
+  els.torrentHashDisplay.textContent = t.infoHash;
+
+  const pct = (t.progress * 100).toFixed(1);
+  els.overallProgressBar.style.width = `${pct}%`;
+  els.overallProgressText.textContent = `${pct}%`;
+  els.statDownSpeed.textContent = `${formatBytes(t.downloadSpeed)}/s`;
+  els.statUpSpeed.textContent = `${formatBytes(t.uploadSpeed)}/s`;
+  els.statPeers.textContent = String(t.numPeers);
+  els.statDownloaded.textContent = `${formatBytes(t.downloaded)} / ${formatBytes(t.length)}`;
+  els.statEta.textContent = t.done ? 'Completado' : formatEta(t.timeRemaining);
+  els.overlaySpeedPill.textContent = `⬇ ${formatBytes(t.downloadSpeed)}/s`;
+  els.overlayPeersPill.textContent = `👥 ${t.numPeers}`;
+
+  if (!t.ready) {
+    els.metadataLoading.classList.remove('hidden');
+    els.mediaStage.classList.add('hidden');
+    els.loadingHashText.textContent = `InfoHash: ${t.infoHash}`;
+    els.loadingPeersText.textContent = `Peers conectados: ${t.numPeers}`;
+    els.fileList.innerHTML = '<div class="empty-files">Obteniendo metadatos de los peers...</div>';
+    return;
+  }
+
+  els.metadataLoading.classList.add('hidden');
+  els.mediaStage.classList.remove('hidden');
+  renderFileList(t);
+
+  if (state.selectedFileIndex === null && t.files.length > 0) {
+    let target = null;
+    if (state.pendingFileIdx !== null && t.files[state.pendingFileIdx]) {
+      target = t.files[state.pendingFileIdx];
+      state.pendingFileIdx = null;
+    }
+    if (!target) {
+      const playlist = getOrderedVideoPlaylist(t);
+      const hasEpisodes = playlist.some((v) => v._ep);
+      if (hasEpisodes && playlist[0]) {
+        target = playlist[0];
+      } else {
+        const videos = t.files.filter((f) => f.type === 'video').sort((a, b) => b.length - a.length);
+        const audios = t.files.filter((f) => f.type === 'audio').sort((a, b) => b.length - a.length);
+        target = videos[0] || audios[0] || t.files[0];
+      }
+    }
+    selectFile(target.index);
+  }
+}
+
+function renderFileList(t) {
+  const query = state.fileFilter.trim().toLowerCase();
+  const filtered = t.files
+    .filter((f) => !query || f.path.toLowerCase().includes(query))
+    .map((f) => ({ ...f, _ep: f.type === 'video' ? parseEpisodeInfo(f.name) : null }))
+    .sort((a, b) => {
+      if (a._ep && b._ep) {
+        if (a._ep.season !== b._ep.season) return a._ep.season - b._ep.season;
+        if (a._ep.episode !== b._ep.episode) return a._ep.episode - b._ep.episode;
+      }
+      if (a.type === 'video' && b.type !== 'video') return -1;
+      if (a.type !== 'video' && b.type === 'video') return 1;
+      return a.path.localeCompare(b.path, undefined, { numeric: true });
+    });
+
+  if (filtered.length === 0) {
+    els.fileList.innerHTML = '<div class="empty-files">No hay archivos que coincidan.</div>';
+    return;
+  }
+
+  els.fileList.innerHTML = '';
+  for (const file of filtered) {
+    const item = document.createElement('div');
+    item.className = `file-item ${file.index === state.selectedFileIndex ? 'active' : ''}`;
+    const pct = Math.round((file.progress || 0) * 100);
+    const epBadge = file._ep ? `<span class="ep-badge">${file._ep.label}</span>` : '';
+    item.innerHTML = `
+      <span class="file-icon">${fileIcon(file.type)}</span>
+      <div class="file-info">
+        <div class="file-name" title="${file.path}">${epBadge}${file.name}</div>
+        <div class="file-sub">
+          <span>${formatBytes(file.length)}</span>
+          <div class="mini-bar"><div class="mini-bar-fill" style="width:${pct}%"></div></div>
+          <span>${pct}%</span>
+        </div>
+      </div>
+      <a class="file-dl" href="/api/torrents/${t.infoHash}/stream/${file.index}?download=1" download title="Descargar archivo">⬇</a>
+    `;
+
+    item.addEventListener('click', (e) => {
+      if (e.target.closest('.file-dl')) return;
+      if (file.type === 'subtitle' && state.selectedFileIndex !== null && t.files[state.selectedFileIndex]?.type === 'video') {
+        const val = `external:${file.index}`;
+        els.subtitleSelect.value = val;
+        activateSubtitleChoice(val);
+        return;
+      }
+      state.pendingStartSec = 0;
+      selectFile(file.index);
+    });
+
+    els.fileList.appendChild(item);
+  }
+}
+
+function stopMedia() {
+  clearActiveSubtitles();
+  state.probe = null;
+  state.isTranscoded = false;
+  state.videoMode = 'copy';
+  state.audioTrackIndex = 0;
+  state.seekOffset = 0;
+  state.duration = 0;
+  state.activeSubChoice = '';
+  state.subtitleOffsetSec = 0;
+  if (els.subOffsetResetBtn) els.subOffsetResetBtn.textContent = '0.0s';
+
+  els.videoPlayer.pause();
+  els.videoPlayer.removeAttribute('src');
+  els.videoPlayer.load();
+  els.audioPlayer.pause();
+  els.audioPlayer.removeAttribute('src');
+  els.audioPlayer.load();
+  els.videoPlayer.classList.add('hidden');
+  els.videoTopOverlay.classList.add('hidden');
+  els.videoBottomOverlay.classList.add('hidden');
+  els.probeOverlay.classList.add('hidden');
+  els.audioTrackControls.classList.add('hidden');
+  els.audioWrapper.classList.add('hidden');
+  els.imageWrapper.classList.add('hidden');
+  els.textWrapper.classList.add('hidden');
+  els.unsupportedWrapper.classList.add('hidden');
+}
+
+function getEffectiveCurrentTime() {
+  if (state.isTranscoded) return state.seekOffset + (els.videoPlayer.currentTime || 0);
+  return els.videoPlayer.currentTime || 0;
+}
+
+function getEffectiveDuration() {
+  if (state.duration > 0) return state.duration;
+  return Number.isFinite(els.videoPlayer.duration) ? els.videoPlayer.duration : 0;
+}
+
+function startVideoPlayback({ startSec = 0, audioTrack = state.audioTrackIndex, videoMode = state.videoMode } = {}) {
+  const isLocal = state.playbackSource === 'local' && state.localFilename;
+  const t = state.currentTorrent;
+  if (!isLocal && (!t || state.selectedFileIndex === null)) return;
+
+  state.seekOffset = Math.max(0, Math.floor(startSec));
+  state.audioTrackIndex = audioTrack;
+  state.videoMode = videoMode;
+
+  let src;
+  if (state.isTranscoded) {
+    const qs = new URLSearchParams({
+      audioTrack: String(audioTrack),
+      start: String(state.seekOffset),
+      videoMode
+    });
+    src = isLocal
+      ? `/api/library/transcode/${encodeURIComponent(state.localFilename)}?${qs.toString()}`
+      : `/api/torrents/${t.infoHash}/transcode/${state.selectedFileIndex}?${qs.toString()}`;
+    els.streamModeBadge.textContent = videoMode === 'h264' ? 'FFmpeg H.264 + AAC' : 'FFmpeg AAC';
+  } else {
+    src = isLocal
+      ? `/api/library/stream/${encodeURIComponent(state.localFilename)}`
+      : `/api/torrents/${t.infoHash}/stream/${state.selectedFileIndex}`;
+    els.streamModeBadge.textContent = isLocal ? 'Local Directo' : 'Directo';
+  }
+
+  const dur = getEffectiveDuration();
+  if (dur > 0) {
+    els.seekRange.max = String(Math.floor(dur));
+    els.seekRange.value = String(state.seekOffset);
+    els.seekCurrentTime.textContent = formatTime(state.seekOffset);
+    els.seekTotalTime.textContent = formatTime(dur);
+  }
+
+  els.videoPlayer.src = src;
+  els.videoPlayer.playbackRate = Number(els.speedSelect.value) || 1;
+  if (!state.isTranscoded && startSec > 0) {
+    els.videoPlayer.addEventListener('loadedmetadata', () => {
+      els.videoPlayer.currentTime = startSec;
+    }, { once: true });
+  }
+  els.videoPlayer.play().catch(() => {});
+
+  if (state.activeSubChoice) {
+    activateSubtitleChoice(state.activeSubChoice);
+  }
+}
+
+// --- Language Display Preferences (Audio & Subtitles) ---
+const LANG_CODE_MAP = {
+  es: ['es', 'spa', 'esp', 'lat', 'castellano', 'spanish', 'espanol', 'español', 'es-la', 'es-es', 'es-419'],
+  en: ['en', 'eng', 'english', 'ingles', 'inglés'],
+  it: ['it', 'ita', 'italian', 'italiano'],
+  fr: ['fr', 'fre', 'fra', 'french', 'frances', 'francés'],
+  de: ['de', 'ger', 'deu', 'german', 'aleman', 'alemán'],
+  pt: ['pt', 'por', 'pob', 'portuguese', 'portugues', 'portugués'],
+  ja: ['ja', 'jpn', 'jap', 'japanese', 'japones', 'japonés'],
+  ko: ['ko', 'kor', 'korean', 'coreano']
+};
+
+function getLangPrefs() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.LANG_PREFS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        audio: Array.isArray(parsed.audio) ? parsed.audio : ['es', 'en'],
+        subs: Array.isArray(parsed.subs) ? parsed.subs : ['es', 'en'],
+        includeUnknown: parsed.includeUnknown !== false
+      };
+    }
+  } catch { /* ignore */ }
+  return { audio: ['es', 'en'], subs: ['es', 'en'], includeUnknown: true };
+}
+
+function saveLangPrefs(prefs) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.LANG_PREFS, JSON.stringify(prefs));
+  } catch { /* ignore */ }
+}
+
+function detectCanonicalLang(langCode, label = '') {
+  const code = String(langCode || '').trim().toLowerCase();
+  const full = `${code} ${String(label || '').toLowerCase()}`;
+  for (const [canon, aliases] of Object.entries(LANG_CODE_MAP)) {
+    if (aliases.includes(code)) return canon;
+    if (aliases.some((a) => a.length >= 3 && new RegExp(`\\b${a}\\b`, 'i').test(full))) return canon;
+  }
+  return '';
+}
+
+function filterTracksByAllowedLangs(tracks, allowedLangs, includeUnknown) {
+  if (!allowedLangs || allowedLangs.length === 0) return tracks; // empty = show all
+  const matched = tracks.filter((tr) => {
+    const canon = detectCanonicalLang(tr.language || tr.lang, `${tr.title || ''} ${tr.label || ''} ${tr.filename || ''}`);
+    if (!canon) return includeUnknown;
+    return allowedLangs.includes(canon);
+  });
+  // Graceful fallback: if nothing matches at all, show all tracks so user is never stuck
+  return matched.length > 0 ? matched : tracks;
+}
+
+function syncLangSettingsUI() {
+  const prefs = getLangPrefs();
+  els.audioLangCheckboxes?.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+    cb.checked = prefs.audio.includes(cb.value);
+  });
+  els.subLangCheckboxes?.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+    cb.checked = prefs.subs.includes(cb.value);
+  });
+  if (els.includeUnknownLangCb) {
+    els.includeUnknownLangCb.checked = prefs.includeUnknown;
+  }
+}
+
+function onLangPrefsChanged() {
+  const audio = [];
+  els.audioLangCheckboxes?.querySelectorAll('input[type="checkbox"]:checked').forEach((cb) => audio.push(cb.value));
+  const subs = [];
+  els.subLangCheckboxes?.querySelectorAll('input[type="checkbox"]:checked').forEach((cb) => subs.push(cb.value));
+  const includeUnknown = Boolean(els.includeUnknownLangCb?.checked);
+
+  saveLangPrefs({ audio, subs, includeUnknown });
+
+  // Refresh active player dropdowns live if a video is loaded
+  if (state.probe) {
+    populateAudioTracks(state.probe);
+    populateSubtitles(state.currentTorrent || { files: [] }, state.probe);
+  }
+  showToast('Preferencias de idiomas actualizadas');
+}
+
+els.audioLangCheckboxes?.addEventListener('change', onLangPrefsChanged);
+els.subLangCheckboxes?.addEventListener('change', onLangPrefsChanged);
+els.includeUnknownLangCb?.addEventListener('change', onLangPrefsChanged);
+
+els.audioLangAllBtn?.addEventListener('click', () => {
+  els.audioLangCheckboxes.querySelectorAll('input[type="checkbox"]').forEach((cb) => { cb.checked = false; });
+  onLangPrefsChanged();
+});
+
+els.subLangAllBtn?.addEventListener('click', () => {
+  els.subLangCheckboxes.querySelectorAll('input[type="checkbox"]').forEach((cb) => { cb.checked = false; });
+  onLangPrefsChanged();
+});
+
+function populateAudioTracks(probe) {
+  els.audioTrackSelect.innerHTML = '';
+  const allTracks = probe?.audioTracks || [];
+  if (allTracks.length === 0) {
+    els.audioTrackControls.classList.add('hidden');
+    return;
+  }
+  const prefs = getLangPrefs();
+  const tracks = filterTracksByAllowedLangs(allTracks, prefs.audio, prefs.includeUnknown);
+  els.audioTrackControls.classList.remove('hidden');
+  for (const tr of tracks) {
+    const opt = document.createElement('option');
+    opt.value = String(tr.index);
+    opt.textContent = `🔊 ${tr.label}`;
+    els.audioTrackSelect.appendChild(opt);
+  }
+  const hasCurrent = tracks.some((tr) => tr.index === state.audioTrackIndex);
+  state.audioTrackIndex = hasCurrent ? state.audioTrackIndex : tracks[0].index;
+  els.audioTrackSelect.value = String(state.audioTrackIndex);
+}
+
+function populateSubtitles(torrent, probe) {
+  els.subtitleSelect.innerHTML = '<option value="">💬 Subtítulos: Off</option>';
+
+  const prefs = getLangPrefs();
+  const allEmbedded = (probe?.subtitleTracks || []).filter((s) => s.isText);
+  const embeddedSubs = filterTracksByAllowedLangs(allEmbedded, prefs.subs, prefs.includeUnknown);
+  if (embeddedSubs.length > 0) {
+    const grp = document.createElement('optgroup');
+    grp.label = embeddedSubs.length < allEmbedded.length
+      ? `Subtítulos en el video (${embeddedSubs.length} de ${allEmbedded.length})`
+      : 'Subtítulos en el video';
+    for (const sub of embeddedSubs) {
+      const opt = document.createElement('option');
+      opt.value = `embedded:${sub.index}`;
+      opt.textContent = `💬 ${sub.label}`;
+      grp.appendChild(opt);
+    }
+    els.subtitleSelect.appendChild(grp);
+  }
+
+  const externalSubs = (torrent.files || []).filter((f) => f.type === 'subtitle');
+  if (externalSubs.length > 0) {
+    const grp = document.createElement('optgroup');
+    grp.label = 'Archivos en el torrent';
+    for (const sub of externalSubs) {
+      const opt = document.createElement('option');
+      opt.value = `external:${sub.index}`;
+      opt.textContent = `📄 ${sub.name}`;
+      grp.appendChild(opt);
+    }
+    els.subtitleSelect.appendChild(grp);
+  }
+}
+
+async function selectFile(fileIndex) {
+  const t = state.currentTorrent;
+  if (!t || !t.files[fileIndex]) return;
+
+  state.selectedFileIndex = fileIndex;
+  const file = t.files[fileIndex];
+  const streamUrl = `/api/torrents/${t.infoHash}/stream/${file.index}`;
+  const downloadUrl = `${streamUrl}?download=1`;
+
+  stopMedia();
+  renderFileList(t);
+  updateEpisodeNavButtons();
+  updatePlayerWatchedButton();
+
+  const displayTitle = state.currentMediaContext?.title || file.name;
+  els.overlayTitle.textContent = displayTitle;
+  els.overlaySubmeta.textContent = `${formatBytes(file.length)} • ${file.name}`;
+  els.downloadCurrentBtn.href = downloadUrl;
+  els.vlcPlaylistBtn.href = `/api/torrents/${t.infoHash}/playlist.m3u?fileIndex=${file.index}`;
+  els.copyStreamBtn.dataset.url = `${window.location.origin}${streamUrl}`;
+
+  if (file.type === 'video') {
+    els.videoPlayer.classList.remove('hidden');
+    els.videoTopOverlay.classList.remove('hidden');
+    els.videoBottomOverlay.classList.remove('hidden');
+    els.probeOverlay.classList.remove('hidden');
+    els.probeOverlayText.textContent = 'Analizando pistas de audio y subtítulos...';
+
+    try {
+      const res = await fetch(`/api/torrents/${t.infoHash}/probe/${file.index}`);
+      if (state.selectedFileIndex !== fileIndex) return;
+
+      if (res.ok) {
+        const probe = await res.json();
+        state.probe = probe;
+        state.duration = probe.duration || 0;
+        state.isTranscoded = Boolean(probe.needsTranscode);
+        state.audioTrackIndex = 0;
+
+        populateAudioTracks(probe);
+        populateSubtitles(t, probe);
+
+        const vCodec = probe.video?.codec ? probe.video.codec.toUpperCase() : '';
+        const resStr = probe.video?.height ? `${probe.video.height}p` : '';
+        const aCount = probe.audioTracks?.length || 0;
+        const sCount = (probe.subtitleTracks || []).filter((s) => s.isText).length;
+        els.overlaySubmeta.textContent =
+          `${formatBytes(file.length)} • ${[resStr, vCodec].filter(Boolean).join(' ')} • ${aCount} audio(s) • ${sCount} subtítulo(s)`;
+      } else {
+        state.isTranscoded = file.ext === '.mkv' || file.ext === '.avi' || file.ext === '.ts';
+        populateSubtitles(t, null);
+      }
+    } catch {
+      state.isTranscoded = file.ext === '.mkv' || file.ext === '.avi' || file.ext === '.ts';
+      populateSubtitles(t, null);
+    } finally {
+      els.probeOverlay.classList.add('hidden');
+    }
+
+    const startAt = state.pendingStartSec || 0;
+    state.pendingStartSec = 0;
+    startVideoPlayback({ startSec: startAt, audioTrack: state.audioTrackIndex, videoMode: 'copy' });
+  } else if (file.type === 'audio') {
+    els.audioWrapper.classList.remove('hidden');
+    els.audioTitle.textContent = file.name;
+    els.audioPlayer.src = streamUrl;
+    els.audioPlayer.play().catch(() => {});
+  } else if (file.type === 'image') {
+    els.imageWrapper.classList.remove('hidden');
+    els.imagePreview.src = streamUrl;
+  } else if (file.type === 'text' || file.type === 'subtitle') {
+    els.textWrapper.classList.remove('hidden');
+    els.textPreview.textContent = 'Cargando contenido...';
+    try {
+      const res = await fetch(streamUrl);
+      els.textPreview.textContent = (await res.text()).slice(0, 200000);
+    } catch {
+      els.textPreview.textContent = 'No se pudo cargar el archivo de texto.';
+    }
+  } else {
+    els.unsupportedWrapper.classList.remove('hidden');
+    els.unsupportedTitle.textContent = file.name;
+    els.unsupportedDownloadBtn.href = downloadUrl;
+  }
+}
+
+// --- Cinematic Player Controls & Auto-Hide ---
+function showPlayerControlsTemporarily() {
+  els.mediaStage.classList.remove('controls-hidden');
+  clearTimeout(state.controlsHideTimer);
+  if (!els.videoPlayer.paused) {
+    state.controlsHideTimer = setTimeout(() => {
+      if (!els.videoPlayer.paused && !els.videoBottomOverlay.matches(':hover')) {
+        els.mediaStage.classList.add('controls-hidden');
+      }
+    }, 3000);
+  }
+}
+
+els.mediaStage.addEventListener('mousemove', showPlayerControlsTemporarily);
+els.mediaStage.addEventListener('click', (e) => {
+  if (e.target === els.videoPlayer) {
+    togglePlayPause();
+  }
+});
+els.mediaStage.addEventListener('dblclick', (e) => {
+  if (e.target === els.videoPlayer) toggleFullscreen();
+});
+
+function togglePlayPause() {
+  if (els.videoPlayer.paused) {
+    els.videoPlayer.play().catch(() => {});
+  } else {
+    els.videoPlayer.pause();
+  }
+}
+
+function toggleFullscreen() {
+  if (!document.fullscreenElement) {
+    els.mediaStage.requestFullscreen?.().catch(() => {});
+  } else {
+    document.exitFullscreen?.().catch(() => {});
+  }
+}
+
+function seekToSeconds(targetSec) {
+  const maxDur = getEffectiveDuration() || 999999;
+  const clamped = Math.max(0, Math.min(maxDur, Math.floor(targetSec)));
+  if (state.isTranscoded) {
+    startVideoPlayback({ startSec: clamped });
+  } else {
+    els.videoPlayer.currentTime = clamped;
+  }
+}
+
+els.prevEpisodeBtn.addEventListener('click', () => playRelativeEpisode(-1));
+els.nextEpisodeBtn.addEventListener('click', () => playRelativeEpisode(1));
+els.playPauseBtn.addEventListener('click', togglePlayPause);
+
+els.videoPlayer.addEventListener('ended', () => {
+  const playlist = getOrderedVideoPlaylist(state.currentTorrent);
+  const pos = playlist.findIndex((f) => f.index === state.selectedFileIndex);
+  if (pos !== -1 && pos < playlist.length - 1) {
+    playRelativeEpisode(1);
+  }
+});
+els.fullscreenBtn.addEventListener('click', toggleFullscreen);
+els.skipBackBtn.addEventListener('click', () => seekToSeconds(getEffectiveCurrentTime() - 15));
+els.skipForwardBtn.addEventListener('click', () => seekToSeconds(getEffectiveCurrentTime() + 15));
+els.playerBackBtn.addEventListener('click', () => {
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  switchView(state.previousView || 'discover');
+});
+
+els.muteBtn.addEventListener('click', () => {
+  els.videoPlayer.muted = !els.videoPlayer.muted;
+  els.muteBtn.textContent = els.videoPlayer.muted ? '🔇' : '🔊';
+});
+
+els.volumeRange.addEventListener('input', (e) => {
+  els.videoPlayer.volume = Number(e.target.value);
+  els.videoPlayer.muted = els.videoPlayer.volume === 0;
+  els.muteBtn.textContent = els.videoPlayer.muted ? '🔇' : '🔊';
+});
+
+els.videoPlayer.addEventListener('play', () => {
+  els.playPauseBtn.textContent = '⏸';
+  showPlayerControlsTemporarily();
+});
+
+els.videoPlayer.addEventListener('pause', () => {
+  els.playPauseBtn.textContent = '▶';
+  els.mediaStage.classList.remove('controls-hidden');
+  clearTimeout(state.controlsHideTimer);
+});
+
+els.videoPlayer.addEventListener('loadedmetadata', () => {
+  const dur = getEffectiveDuration();
+  if (dur > 0) {
+    els.seekRange.max = String(Math.floor(dur));
+    els.seekTotalTime.textContent = formatTime(dur);
+  }
+});
+
+els.videoPlayer.addEventListener('timeupdate', () => {
+  const now = getEffectiveCurrentTime();
+  const dur = getEffectiveDuration();
+
+  if (!state.isSeekingSlider) {
+    els.seekCurrentTime.textContent = formatTime(now);
+    if (dur > 0) {
+      els.seekRange.max = String(Math.floor(dur));
+      els.seekRange.value = String(Math.min(Math.floor(dur), Math.floor(now)));
+      els.seekTotalTime.textContent = formatTime(dur);
+    }
+  }
+
+  // Auto-mark as watched when reaching 90%
+  if (dur > 60 && now / dur >= 0.9) {
+    const target = getCurrentPlayerWatchTarget();
+    if (target && !isInList(STORAGE_KEYS.WATCHED, target.type, target.id)) {
+      toggleInList(STORAGE_KEYS.WATCHED, target);
+      updatePlayerWatchedButton();
+    }
+  }
+
+  // Save Continue Watching every 5 seconds
+  const ts = Date.now();
+  if (state.currentHash && state.selectedFileIndex !== null && now > 5 && ts - state.lastHistorySaveAt > 5000) {
+    state.lastHistorySaveAt = ts;
+    const file = state.currentTorrent?.files?.[state.selectedFileIndex];
+    saveHistoryItem({
+      infoHash: state.currentHash,
+      fileIndex: state.selectedFileIndex,
+      title: state.currentMediaContext?.title || file?.name || state.currentTorrent?.name || 'Video',
+      poster: state.currentMediaContext?.poster || '',
+      fileSize: file?.length || 0,
+      currentTime: Math.floor(now),
+      duration: Math.floor(dur)
+    });
+  }
+});
+
+els.videoPlayer.addEventListener('error', () => {
+  if (state.isTranscoded && state.videoMode === 'copy' && state.selectedFileIndex !== null) {
+    showToast('Códec de video no soportado nativamente: transcodificando a H.264...');
+    startVideoPlayback({
+      startSec: getEffectiveCurrentTime(),
+      audioTrack: state.audioTrackIndex,
+      videoMode: 'h264'
+    });
+  }
+});
+
+els.seekRange.addEventListener('input', () => {
+  state.isSeekingSlider = true;
+  els.seekCurrentTime.textContent = formatTime(Number(els.seekRange.value));
+});
+
+els.seekRange.addEventListener('change', () => {
+  state.isSeekingSlider = false;
+  seekToSeconds(Number(els.seekRange.value) || 0);
+});
+
+els.audioTrackSelect.addEventListener('change', (e) => {
+  const trackIdx = Number(e.target.value) || 0;
+  const currentSec = getEffectiveCurrentTime();
+  state.isTranscoded = true;
+  showToast(`Cambiando pista de audio: ${e.target.selectedOptions[0]?.textContent || ''}`);
+  startVideoPlayback({ startSec: currentSec, audioTrack: trackIdx });
+});
+
+// Subtitles & size
+const SUB_SIZE_CLASSES = ['sub-sm', 'sub-md', 'sub-lg', 'sub-xl', 'sub-xxl'];
+function applySubtitleSize(sizeClass) {
+  const valid = SUB_SIZE_CLASSES.includes(sizeClass) ? sizeClass : 'sub-md';
+  els.videoPlayer.classList.remove(...SUB_SIZE_CLASSES);
+  els.videoPlayer.classList.add(valid);
+  els.subtitleSizeSelect.value = valid;
+  try {
+    localStorage.setItem(STORAGE_KEYS.SUB_SIZE, valid);
+  } catch {
+    // ignore
+  }
+}
+
+els.subtitleSizeSelect.addEventListener('change', (e) => applySubtitleSize(e.target.value));
+els.subtitleSelect.addEventListener('change', (e) => activateSubtitleChoice(e.target.value));
+
+els.subOffsetMinusBtn.addEventListener('click', () => setSubtitleOffset(state.subtitleOffsetSec - 0.5));
+els.subOffsetPlusBtn.addEventListener('click', () => setSubtitleOffset(state.subtitleOffsetSec + 0.5));
+els.subOffsetResetBtn.addEventListener('click', () => setSubtitleOffset(0));
+
+// --- OpenSubtitles Integration ---
+function guessQueryFromFilename(rawName) {
+  let clean = String(rawName || '')
+    .replace(/\.[a-z0-9]{2,4}$/i, '')
+    .replace(/[._]+/g, ' ');
+  const ep = parseEpisodeInfo(rawName);
+  // Strip everything from S01E01 or 1080p/720p/2160p/year onwards
+  clean = clean.replace(/\b(S\d{1,2}E\d{1,3}|\d{1,2}x\d{1,3}|2160p|1080p|720p|480p|4k|web-?dl|webrip|bluray|brrip|h264|h265|x264|x265|hevc|av1|ddp\d|aac|dts|atmos)\b.*/i, '');
+  clean = clean.replace(/\b(19\d{2}|20\d{2})\b.*/, '').trim();
+  return { query: clean, season: ep?.season || null, episode: ep?.episode || null };
+}
+
+async function runOpenSubtitlesSearch() {
+  const query = els.openSubQueryInput.value.trim();
+  const season = els.openSubSeasonInput.value.trim();
+  const episode = els.openSubEpisodeInput.value.trim();
+  const lang = els.openSubLangSelect.value;
+
+  const qs = new URLSearchParams();
+  if (/^tt\d+/i.test(query)) {
+    qs.set('imdbId', query);
+  } else {
+    qs.set('query', query);
+  }
+  if (season) {
+    qs.set('type', 'series');
+    qs.set('season', season);
+    if (episode) qs.set('episode', episode);
+  } else if (state.currentMediaContext?.type) {
+    qs.set('type', state.currentMediaContext.type);
+  }
+  if (lang) qs.set('lang', lang);
+
+  els.openSubResultsList.innerHTML = '<div class="row-loading"><div class="spinner"></div></div>';
+
+  try {
+    const res = await fetch(`/api/opensubtitles/search?${qs.toString()}`);
+    const data = await res.json();
+    const prefs = getLangPrefs();
+    const rawSubs = data.subtitles || [];
+    const subs = lang ? rawSubs : filterTracksByAllowedLangs(rawSubs, prefs.subs, false);
+    els.openSubResultsList.innerHTML = '';
+
+    if (subs.length === 0) {
+      els.openSubResultsList.innerHTML = '<div class="streams-empty">No se encontraron subtítulos en OpenSubtitles con esa búsqueda. Prueba cambiando el título o idioma.</div>';
+      return;
+    }
+
+    for (const s of subs) {
+      const card = document.createElement('div');
+      card.className = 'tv-device-card';
+      card.innerHTML = `
+        <div style="min-width:0;flex:1">
+          <div class="tv-device-name">🌐 [${(s.lang || 'UND').toUpperCase()}] ${s.filename}</div>
+          <div class="tv-device-sub">${s.release || 'OpenSubtitles'}</div>
+        </div>
+        <button type="button" class="btn btn-primary btn-xs">Usar</button>
+      `;
+      card.addEventListener('click', () => {
+        const val = `opensub:${s.url}`;
+        let grp = els.subtitleSelect.querySelector('optgroup[label="OpenSubtitles"]');
+        if (!grp) {
+          grp = document.createElement('optgroup');
+          grp.label = 'OpenSubtitles';
+          els.subtitleSelect.appendChild(grp);
+        }
+        let opt = Array.from(grp.children).find((o) => o.value === val);
+        if (!opt) {
+          opt = document.createElement('option');
+          opt.value = val;
+          opt.textContent = `🌐 [${(s.lang || '').toUpperCase()}] ${s.filename.slice(0, 38)}`;
+          grp.appendChild(opt);
+        }
+        els.subtitleSelect.value = val;
+        els.openSubModal.classList.add('hidden');
+        activateSubtitleChoice(val);
+      });
+      els.openSubResultsList.appendChild(card);
+    }
+  } catch (err) {
+    els.openSubResultsList.innerHTML = `<div class="streams-empty">❌ ${err.message}</div>`;
+  }
+}
+
+function openOpenSubModal() {
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  els.openSubModal.classList.remove('hidden');
+
+  if (state.selectedEpisodeId && state.selectedEpisodeId.includes(':')) {
+    const [imdb, s, e] = state.selectedEpisodeId.split(':');
+    els.openSubQueryInput.value = imdb;
+    els.openSubSeasonInput.value = s || '';
+    els.openSubEpisodeInput.value = e || '';
+  } else if (state.currentMediaContext?.imdbId) {
+    els.openSubQueryInput.value = state.currentMediaContext.imdbId;
+    els.openSubSeasonInput.value = '';
+    els.openSubEpisodeInput.value = '';
+  } else {
+    const raw = els.overlayTitle.textContent || state.localFilename || '';
+    const guessed = guessQueryFromFilename(raw);
+    els.openSubQueryInput.value = guessed.query;
+    els.openSubSeasonInput.value = guessed.season ? String(guessed.season) : '';
+    els.openSubEpisodeInput.value = guessed.episode ? String(guessed.episode) : '';
+  }
+
+  if (els.openSubQueryInput.value.trim()) {
+    runOpenSubtitlesSearch();
+  }
+}
+
+els.openSubModalBtn.addEventListener('click', openOpenSubModal);
+els.closeOpenSubModalBtn.addEventListener('click', () => els.openSubModal.classList.add('hidden'));
+els.openSubModal.addEventListener('click', (e) => {
+  if (e.target === els.openSubModal) els.openSubModal.classList.add('hidden');
+});
+els.openSubSearchForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  runOpenSubtitlesSearch();
+});
+
+els.subAutoSyncBtn.addEventListener('click', async () => {
+  if (!state.activeSubChoice || state.activeRawCues.length === 0) {
+    showToast('Activa primero un subtítulo para sincronizarlo.');
+    return;
+  }
+  const isLocal = state.playbackSource === 'local' && state.localFilename;
+  const qs = new URLSearchParams({
+    sourceType: isLocal ? 'local' : 'torrent',
+    audioTrack: String(state.audioTrackIndex || 0)
+  });
+  if (isLocal) {
+    qs.set('filename', state.localFilename);
+  } else if (state.currentHash) {
+    qs.set('infoHash', state.currentHash);
+    qs.set('fileIndex', String(state.selectedFileIndex || 0));
+  }
+
+  try {
+    showToast('Analizando inicio de audio con FFmpeg...');
+    const res = await fetch(`/api/audio-onset?${qs.toString()}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'No se pudo analizar el audio');
+
+    const firstAudioSec = Number(data.firstAudioSec) || 0;
+    const firstCueStart = state.activeRawCues[0]?.start || 0;
+    const rawDiff = firstAudioSec - (firstCueStart + (state.isTranscoded ? state.seekOffset : 0));
+    const clamped = Math.max(-30, Math.min(30, Math.round(rawDiff * 2) / 2));
+
+    setSubtitleOffset(clamped, false);
+    showToast(`✨ Auto-Sync: ${formatOffsetLabel(clamped)} (ajusta fino con G / H si hace falta)`);
+  } catch (err) {
+    showToast(`❌ ${err.message}`);
+  }
+});
+
+els.localSubInput.addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const text = await file.text();
+  state.localSubVttText = file.name.toLowerCase().endsWith('.srt') ? convertSrtToVttClient(text) : text;
+
+  let opt = els.subtitleSelect.querySelector('option[value="local"]');
+  if (!opt) {
+    opt = document.createElement('option');
+    opt.value = 'local';
+    els.subtitleSelect.appendChild(opt);
+  }
+  opt.textContent = `📁 ${file.name}`;
+  els.subtitleSelect.value = 'local';
+  activateSubtitleChoice('local');
+  e.target.value = '';
+});
+
+els.speedSelect.addEventListener('change', (e) => {
+  const rate = Number(e.target.value) || 1;
+  els.videoPlayer.playbackRate = rate;
+  els.audioPlayer.playbackRate = rate;
+});
+
+// Keyboard shortcuts when player is active
+document.addEventListener('keydown', (e) => {
+  if (state.activeView !== 'player') return;
+  const tag = (e.target?.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
+  if (e.code === 'Space') {
+    e.preventDefault();
+    togglePlayPause();
+  } else if (e.code === 'ArrowLeft') {
+    e.preventDefault();
+    seekToSeconds(getEffectiveCurrentTime() - 15);
+  } else if (e.code === 'ArrowRight') {
+    e.preventDefault();
+    seekToSeconds(getEffectiveCurrentTime() + 15);
+  } else if (e.key === 'f' || e.key === 'F') {
+    e.preventDefault();
+    toggleFullscreen();
+  } else if (e.key === 'm' || e.key === 'M') {
+    e.preventDefault();
+    els.muteBtn.click();
+  } else if (e.key === 'g' || e.key === 'G') {
+    e.preventDefault();
+    setSubtitleOffset(state.subtitleOffsetSec - 0.5);
+  } else if (e.key === 'h' || e.key === 'H') {
+    e.preventDefault();
+    setSubtitleOffset(state.subtitleOffsetSec + 0.5);
+  }
+});
+
+// Torrent direct inputs & drag/drop
+els.heroForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  state.currentMediaContext = null;
+  addSource(els.heroSourceInput.value);
+});
+
+els.topFileInput.addEventListener('change', (e) => {
+  if (e.target.files[0]) uploadTorrentFile(e.target.files[0]);
+  e.target.value = '';
+});
+
+els.heroFileInput.addEventListener('change', (e) => {
+  if (e.target.files[0]) uploadTorrentFile(e.target.files[0]);
+  e.target.value = '';
+});
+
+els.dropZone.addEventListener('click', () => els.heroFileInput.click());
+els.dropZone.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  els.dropZone.classList.add('dragover');
+});
+els.dropZone.addEventListener('dragleave', () => els.dropZone.classList.remove('dragover'));
+els.dropZone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  els.dropZone.classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (file) uploadTorrentFile(file);
+});
+
+document.querySelectorAll('.chip[data-sample]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.currentMediaContext = null;
+    addSource(btn.dataset.sample);
+  });
+});
+
+// --- DLNA / UPnP Cast to TV (Samsung, LG, Sony, etc.) ---
+async function scanDlnaDevices() {
+  els.castDevicesList.innerHTML = '<div class="row-loading"><div class="spinner"></div></div>';
+  els.castLanInfo.textContent = 'Escaneando tu red Wi-Fi (SSDP/UPnP)...';
+
+  try {
+    const res = await fetch('/api/dlna/devices');
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Error buscando TVs');
+
+    els.castLanInfo.textContent = `Red local: http://${data.lanIp}:${data.port} (asegúrate de que la TV esté en el mismo Wi-Fi)`;
+    if (els.castDirectUrlInput) {
+      const lanOrigin = `http://${data.lanIp}:${data.port}`;
+      if (state.playbackSource === 'local' && state.localFilename) {
+        els.castDirectUrlInput.value = `${lanOrigin}/api/library/stream/${encodeURIComponent(state.localFilename)}`;
+      } else if (state.currentHash && state.selectedFileIndex !== null) {
+        els.castDirectUrlInput.value = `${lanOrigin}/api/torrents/${state.currentHash}/stream/${state.selectedFileIndex}`;
+      } else {
+        els.castDirectUrlInput.value = lanOrigin;
+      }
+    }
+    const devices = data.devices || [];
+    els.castDevicesList.innerHTML = '';
+
+    if (devices.length === 0) {
+      els.castDevicesList.innerHTML = `
+        <div class="streams-empty">
+          <div>No se detectaron TVs DLNA en este momento.</div>
+          <div class="small">Verifica que tu TV Samsung esté encendida y conectada al mismo Wi-Fi que tu Mac, luego pulsa <strong>🔄 Buscar de nuevo</strong>.</div>
+        </div>
+      `;
+      return;
+    }
+
+    for (const dev of devices) {
+      const card = document.createElement('div');
+      const isActive = state.castDevice?.controlUrl === dev.controlUrl;
+      card.className = `tv-device-card ${isActive ? 'active' : ''}`;
+      card.innerHTML = `
+        <div>
+          <div class="tv-device-name">📺 ${dev.name}</div>
+          <div class="tv-device-sub">${[dev.manufacturer, dev.modelName, dev.host].filter(Boolean).join(' • ')}</div>
+        </div>
+        <button type="button" class="btn btn-primary btn-xs">${isActive ? 'Reenviar' : 'Enviar'}</button>
+      `;
+      card.addEventListener('click', () => castCurrentVideoToDevice(dev));
+      els.castDevicesList.appendChild(card);
+    }
+  } catch (err) {
+    els.castDevicesList.innerHTML = `<div class="streams-empty">❌ ${err.message}</div>`;
+  }
+}
+
+async function castCurrentVideoToDevice(device) {
+  const isLocal = state.playbackSource === 'local' && state.localFilename;
+  if (!isLocal && (!state.currentHash || state.selectedFileIndex === null)) {
+    showToast('Primero selecciona un video para transmitir.');
+    return;
+  }
+
+  let externalSubIndex = null;
+  if (state.activeSubChoice && state.activeSubChoice.startsWith('external:')) {
+    externalSubIndex = Number(state.activeSubChoice.split(':')[1]);
+  }
+
+  const mode = els.castModeSelect.value || 'direct';
+  const payload = {
+    controlUrl: device.controlUrl,
+    mode,
+    sourceType: isLocal ? 'local' : 'torrent',
+    infoHash: state.currentHash,
+    fileIndex: state.selectedFileIndex,
+    filename: state.localFilename,
+    title: els.overlayTitle.textContent || 'LocalWebtor',
+    audioTrack: state.audioTrackIndex || 0,
+    start: Math.floor(getEffectiveCurrentTime()),
+    externalSubIndex
+  };
+
+  try {
+    showToast(`Enviando a ${device.name}...`);
+    const res = await fetch('/api/dlna/cast', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Error al transmitir');
+
+    els.videoPlayer.pause();
+    state.castDevice = device;
+    els.tvRemotePanel.classList.remove('hidden');
+    els.tvRemoteName.textContent = `📺 ${device.name}`;
+    showToast(`✅ Reproduciendo en ${device.name}`);
+    startCastStatusPolling();
+  } catch (err) {
+    showToast(`❌ ${err.message}`);
+  }
+}
+
+function startCastStatusPolling() {
+  clearInterval(state.castStatusTimer);
+  if (!state.castDevice) return;
+  const poll = async () => {
+    if (!state.castDevice) return;
+    try {
+      const res = await fetch('/api/dlna/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ controlUrl: state.castDevice.controlUrl })
+      });
+      if (!res.ok) return;
+      const st = await res.json();
+      state.castPositionSec = st.positionSeconds || 0;
+      els.tvRemoteTime.textContent = `${st.relTime} / ${st.trackDuration} (${st.state})`;
+    } catch { /* ignore */ }
+  };
+  poll();
+  state.castStatusTimer = setInterval(poll, 3000);
+}
+
+async function sendTvCommand(action, timeSeconds) {
+  if (!state.castDevice) return;
+  try {
+    const res = await fetch('/api/dlna/control', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ controlUrl: state.castDevice.controlUrl, action, timeSeconds })
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      throw new Error(d.error || 'Error controlando TV');
+    }
+    if (action === 'stop') {
+      clearInterval(state.castStatusTimer);
+      state.castDevice = null;
+      els.tvRemotePanel.classList.add('hidden');
+      showToast('Transmisión detenida en la TV');
+    }
+  } catch (err) {
+    showToast(`❌ ${err.message}`);
+  }
+}
+
+function openCastModal() {
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  els.castModal.classList.remove('hidden');
+  scanDlnaDevices();
+}
+
+els.castTvBtn.addEventListener('click', openCastModal);
+els.overlayCastBtn.addEventListener('click', openCastModal);
+els.closeCastModalBtn.addEventListener('click', () => els.castModal.classList.add('hidden'));
+els.castModal.addEventListener('click', (e) => {
+  if (e.target === els.castModal) els.castModal.classList.add('hidden');
+});
+els.rescanTvBtn.addEventListener('click', scanDlnaDevices);
+
+els.castChromecastBtn?.addEventListener('click', async () => {
+  if (els.videoPlayer.remote && typeof els.videoPlayer.remote.prompt === 'function') {
+    try {
+      await els.videoPlayer.remote.prompt();
+      els.castModal.classList.add('hidden');
+      return;
+    } catch (err) {
+      if (err?.name !== 'NotFoundError' && err?.name !== 'AbortError') {
+        showToast('Usa el menú de Chrome/Edge (⋮ → Guardar y compartir → Enviar...) para Chromecast');
+        return;
+      }
+    }
+  }
+  showToast('En Chrome/Edge: pulsa ⋮ → Enviar (Cast) para transmitir a Chromecast / Google TV');
+});
+
+els.castAirplayBtn?.addEventListener('click', () => {
+  if (typeof els.videoPlayer.webkitShowPlaybackTargetPicker === 'function') {
+    els.castModal.classList.add('hidden');
+    els.videoPlayer.webkitShowPlaybackTargetPicker();
+  } else {
+    showToast('AirPlay nativo funciona abriendo trocoTV en Safari o en la app nativa de macOS');
+  }
+});
+
+els.copyCastLanUrlBtn?.addEventListener('click', async () => {
+  const url = els.castDirectUrlInput?.value;
+  if (!url) return;
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast('Enlace de red local copiado');
+  } catch {
+    showToast(url);
+  }
+});
+
+els.tvPlayBtn.addEventListener('click', () => sendTvCommand('play'));
+els.tvPauseBtn.addEventListener('click', () => sendTvCommand('pause'));
+els.tvStopBtn.addEventListener('click', () => sendTvCommand('stop'));
+els.tvBackBtn.addEventListener('click', () => sendTvCommand('seek', Math.max(0, state.castPositionSec - 30)));
+els.tvFwdBtn.addEventListener('click', () => sendTvCommand('seek', state.castPositionSec + 30));
+
+els.saveLocalBtn.addEventListener('click', async () => {
+  if (state.playbackSource !== 'torrent' || !state.currentHash || state.selectedFileIndex === null) return;
+  try {
+    const res = await fetch(`/api/torrents/${state.currentHash}/save/${state.selectedFileIndex}`, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'No se pudo guardar en local');
+    if (data.alreadySaved) {
+      showToast(`✅ Ya está guardado en torrent-player/downloads/${data.filename}`);
+    } else if (data.alreadySaving) {
+      showToast(`⏳ Ya se está guardando en downloads/ (${Math.round((data.job?.progress || 0) * 100)}%)`);
+    } else {
+      showToast('💾 Guardando en torrent-player/downloads/... Puedes ver el progreso en 📚 Biblioteca');
+    }
+  } catch (err) {
+    showToast(`❌ ${err.message}`);
+  }
+});
+
+els.playerWatchedBtn.addEventListener('click', () => {
+  const target = getCurrentPlayerWatchTarget();
+  if (!target) return;
+  const nowWatched = toggleInList(STORAGE_KEYS.WATCHED, target);
+  updatePlayerWatchedButton();
+  showToast(nowWatched ? `✓ Marcada como vista: ${target.name}` : `Desmarcada: ${target.name}`);
+});
+
+els.copyStreamBtn.addEventListener('click', async () => {
+  const url = els.copyStreamBtn.dataset.url;
+  if (!url) return;
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast('URL de stream copiada al portapapeles');
+  } catch {
+    showToast(url);
+  }
+});
+
+els.copyHashBtn.addEventListener('click', async () => {
+  if (!state.currentHash) return;
+  try {
+    await navigator.clipboard.writeText(state.currentHash);
+    showToast('InfoHash copiado');
+  } catch {
+    showToast(state.currentHash);
+  }
+});
+
+els.fileFilterInput.addEventListener('input', (e) => {
+  state.fileFilter = e.target.value;
+  if (state.currentTorrent) renderFileList(state.currentTorrent);
+});
+
+els.removeTorrentBtn.addEventListener('click', async () => {
+  if (!state.currentHash) return;
+  const hash = state.currentHash;
+  clearInterval(state.pollTimer);
+  stopMedia();
+
+  try {
+    await fetch(`/api/torrents/${hash}?deleteFiles=true`, { method: 'DELETE' });
+    showToast('Torrent eliminado y caché limpiada');
+  } catch {
+    showToast('Error al eliminar torrent');
+  }
+
+  state.currentHash = null;
+  state.currentTorrent = null;
+  state.selectedFileIndex = null;
+  els.navPlayerBtn.classList.add('hidden');
+  window.history.pushState({}, '', '/');
+  switchView('discover');
+  refreshActiveTorrents();
+});
+
+// --- Boot ---
+async function init() {
+  loadAddonsFromStorage();
+  renderInstalledAddons();
+  loadDefaultAddonsFromConfig(false);
+  syncLangSettingsUI();
+
+  try {
+    applySubtitleSize(localStorage.getItem(STORAGE_KEYS.SUB_SIZE) || 'sub-md');
+    els.connectionProfileSelect.value = localStorage.getItem(STORAGE_KEYS.CONN_PROFILE) || 'auto';
+    els.streamSortSelect.value = localStorage.getItem(STORAGE_KEYS.STREAM_SORT) || 'recommended';
+    els.priorityLangSelect.value = localStorage.getItem(STORAGE_KEYS.PRIORITY_LANG) || '';
+    const savedExcl = localStorage.getItem(STORAGE_KEYS.EXCLUDED_QUALS);
+    if (savedExcl) {
+      const set = new Set(JSON.parse(savedExcl));
+      els.excludeQualityRow.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+        cb.checked = set.has(cb.value);
+      });
+    }
+  } catch {
+    applySubtitleSize('sub-md');
+  }
+  getConnectionBudgetInfo();
+
+  await refreshActiveTorrents();
+
+  const pathMatch = window.location.pathname.match(/\/(?:es\/)?([a-fA-F0-9]{40})$/);
+  const params = new URLSearchParams(window.location.search);
+  const querySource = params.get('magnet') || params.get('hash');
+
+  if (pathMatch) {
+    addSource(pathMatch[1]);
+  } else if (querySource) {
+    addSource(querySource);
+  } else {
+    switchView('discover');
+  }
+}
+
+init();

@@ -1,0 +1,15 @@
+node_modules/
+downloads/
+dist/
+.DS_Store
+
+# Rust & Tauri build artifacts
+server-rust/target/
+desktop-macos/node_modules/
+desktop-macos/src-tauri/target/
+
+# Android build artifacts
+android-tv/.gradle/
+android-tv/build/
+android-tv/app/build/
+android-tv/local.properties

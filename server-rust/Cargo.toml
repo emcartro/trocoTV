@@ -1,0 +1,24 @@
+[package]
+name = "localwebtor-server"
+version = "2.0.0"
+edition = "2021"
+description = "Backend ultraligero en Rust (Axum + librqbit) para LocalWebtor"
+
+[dependencies]
+axum = { version = "0.7", features = ["multipart"] }
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["io"] }
+tower-http = { version = "0.5", features = ["fs", "cors"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+urlencoding = "2"
+mime_guess = "2"
+bytes = "1"
+futures-util = "0.3"
+librqbit = "9.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true

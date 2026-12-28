@@ -1,0 +1,17 @@
+services:
+  localwebtor:
+    build:
+      context: ..
+      dockerfile: server-rust/Dockerfile
+    container_name: localwebtor-rust
+    restart: unless-stopped
+    network_mode: host # Permite descubrimiento DLNA/UPnP para TV Samsung en LAN
+    environment:
+      - PORT=3000
+      - HOST=0.0.0.0
+      - LOW_DISK_MODE=1
+      - IDLE_TTL_MINUTES=15
+      - DOWNLOAD_DIR=/tmp/localwebtor-cache
+      - SAVED_DIR=/app/downloads
+    volumes:
+      - ../downloads:/app/downloads

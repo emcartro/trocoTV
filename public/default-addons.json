@@ -1,0 +1,7 @@
+{
+  "description": "Lista de URLs de manifest.json compatibles con el protocolo de Stremio que trocoTV carga automáticamente al iniciar por primera vez.",
+  "manifests": [
+    "https://watchhub.strem.io/manifest.json",
+    "http://torrentio.strem.fun/manifest.json",
+  ]
+}

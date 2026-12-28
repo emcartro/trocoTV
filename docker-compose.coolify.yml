@@ -1,0 +1,26 @@
+services:
+  trocotv:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    expose:
+      - "3000"
+    environment:
+      - PORT=3000
+      - HOST=0.0.0.0
+      - PUBLIC_DIR=/app/public
+      - DOWNLOAD_DIR=/tmp/trocotv-cache
+      - SAVED_DIR=/app/downloads
+      - LOW_DISK_MODE=1
+      - IDLE_TTL_MINUTES=15
+    volumes:
+      - trocotv_downloads:/app/downloads
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  trocotv_downloads:
