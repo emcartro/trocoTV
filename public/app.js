@@ -1657,27 +1657,42 @@ async function installManifestUrl(url, silent = false) {
   return data;
 }
 
+function parseLenientJson(rawText) {
+  // Strip trailing commas before } or ] so minor manual edits don't break loading
+  const cleaned = String(rawText || '').replace(/,\s*([}\]])/g, '$1');
+  return JSON.parse(cleaned);
+}
+
 async function loadDefaultAddonsFromConfig(force = false) {
-  if (!force && state.addons.length > 0) return;
   try {
     const res = await fetch('/default-addons.json', { cache: 'no-store' });
     if (!res.ok) return;
-    const cfg = await res.json();
+    const rawText = await res.text();
+    const cfg = parseLenientJson(rawText);
     const urls = Array.isArray(cfg?.manifests) ? cfg.manifests : [];
+
+    const existingBases = new Set(state.addons.map((a) => a.baseUrl));
     let installedCount = 0;
+
     for (const u of urls) {
       if (!u || typeof u !== 'string') continue;
+      const trimmed = u.trim();
+      const baseGuess = trimmed.replace(/\/manifest\.json\/?$/i, '').replace(/\/+$/, '');
+      if (!force && existingBases.has(baseGuess)) continue;
       try {
-        await installManifestUrl(u.trim(), true);
+        await installManifestUrl(trimmed, true);
         installedCount++;
       } catch { /* ignore unreachable default */ }
     }
     if (force) {
       showToast(installedCount > 0
         ? `✅ Cargados ${installedCount} complemento(s) desde default-addons.json`
-        : 'No se encontraron manifests válidos en default-addons.json');
+        : 'Todos los manifests válidos de default-addons.json ya estaban cargados');
     }
-  } catch { /* ignore */ }
+  } catch (err) {
+    console.error('[default-addons.json]', err);
+    if (force) showToast('❌ Error de formato JSON en default-addons.json');
+  }
 }
 
 els.reloadDefaultAddonsBtn?.addEventListener('click', () => loadDefaultAddonsFromConfig(true));
