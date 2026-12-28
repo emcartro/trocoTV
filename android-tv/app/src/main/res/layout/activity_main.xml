@@ -6,93 +6,95 @@
     android:background="#0C0B16"
     android:padding="20dp">
 
-    <!-- Top Navigation Bar (D-Pad friendly) -->
-    <LinearLayout
+    <!-- Scrollable Top Navigation Bar (works in portrait phones AND landscape TV/projectors) -->
+    <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:layout_marginBottom="16dp">
+        android:scrollbars="none"
+        android:fillViewport="true"
+        android:layout_marginBottom="14dp">
 
-        <TextView
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="▶ trocoTV"
-            android:textColor="#EEF0FF"
-            android:textSize="22sp"
-            android:textStyle="bold"
-            android:layout_marginEnd="20dp" />
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
 
-        <Button
-            android:id="@+id/btnMovies"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:text="🎬 Películas"
-            android:textColor="#FFFFFF"
-            android:background="@drawable/btn_focus_bg"
-            android:paddingHorizontal="14dp"
-            android:layout_marginEnd="8dp"
-            android:focusable="true" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="▶ trocoTV"
+                android:textColor="#EEF0FF"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                android:layout_marginEnd="14dp" />
 
-        <Button
-            android:id="@+id/btnSeries"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:text="📺 Series"
-            android:textColor="#FFFFFF"
-            android:background="@drawable/btn_focus_bg"
-            android:paddingHorizontal="14dp"
-            android:layout_marginEnd="8dp"
-            android:focusable="true" />
+            <Button
+                android:id="@+id/btnMovies"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:text="🎬 Películas"
+                android:textColor="#FFFFFF"
+                android:background="@drawable/btn_focus_bg"
+                android:paddingHorizontal="12dp"
+                android:layout_marginEnd="8dp"
+                android:focusable="true" />
 
-        <Button
-            android:id="@+id/btnLibrary"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:text="💾 Descargas"
-            android:textColor="#FFFFFF"
-            android:background="@drawable/btn_focus_bg"
-            android:paddingHorizontal="14dp"
-            android:layout_marginEnd="8dp"
-            android:focusable="true" />
+            <Button
+                android:id="@+id/btnSeries"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:text="📺 Series"
+                android:textColor="#FFFFFF"
+                android:background="@drawable/btn_focus_bg"
+                android:paddingHorizontal="12dp"
+                android:layout_marginEnd="8dp"
+                android:focusable="true" />
 
-        <Button
-            android:id="@+id/btnMagnet"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:text="🧲 Magnet"
-            android:textColor="#FFFFFF"
-            android:background="@drawable/btn_focus_bg"
-            android:paddingHorizontal="14dp"
-            android:layout_marginEnd="8dp"
-            android:focusable="true" />
+            <Button
+                android:id="@+id/btnLibrary"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:text="💾 Descargas"
+                android:textColor="#FFFFFF"
+                android:background="@drawable/btn_focus_bg"
+                android:paddingHorizontal="12dp"
+                android:layout_marginEnd="8dp"
+                android:focusable="true" />
 
-        <Button
-            android:id="@+id/btnSearch"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:text="🔍 Buscar"
-            android:textColor="#FFFFFF"
-            android:background="@drawable/btn_focus_bg"
-            android:paddingHorizontal="14dp"
-            android:layout_marginEnd="8dp"
-            android:focusable="true" />
+            <Button
+                android:id="@+id/btnMagnet"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:text="🧲 Magnet"
+                android:textColor="#FFFFFF"
+                android:background="@drawable/btn_focus_bg"
+                android:paddingHorizontal="12dp"
+                android:layout_marginEnd="8dp"
+                android:focusable="true" />
 
-        <View
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
+            <Button
+                android:id="@+id/btnSearch"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:text="🔍 Buscar"
+                android:textColor="#FFFFFF"
+                android:background="@drawable/btn_focus_bg"
+                android:paddingHorizontal="12dp"
+                android:layout_marginEnd="8dp"
+                android:focusable="true" />
 
-        <Button
-            android:id="@+id/btnServer"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:text="⚙ Servidor"
-            android:textColor="#22D3EE"
-            android:background="@drawable/btn_focus_bg"
-            android:paddingHorizontal="14dp"
-            android:focusable="true" />
-    </LinearLayout>
+            <Button
+                android:id="@+id/btnServer"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:text="⚙ Servidor"
+                android:textColor="#22D3EE"
+                android:background="@drawable/btn_focus_bg"
+                android:paddingHorizontal="12dp"
+                android:focusable="true" />
+        </LinearLayout>
+    </HorizontalScrollView>
 
     <TextView
         android:id="@+id/tvSectionTitle"

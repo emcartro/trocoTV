@@ -2627,7 +2627,9 @@ function togglePlayPause() {
 function toggleFullscreen() {
   if (!document.fullscreenElement) {
     if (els.mediaStage.requestFullscreen) {
-      els.mediaStage.requestFullscreen().catch(() => {
+      els.mediaStage.requestFullscreen().then(() => {
+        try { screen.orientation?.lock?.('landscape').catch(() => {}); } catch { /* ignore */ }
+      }).catch(() => {
         if (typeof els.videoPlayer.webkitEnterFullscreen === 'function') {
           els.videoPlayer.webkitEnterFullscreen();
         }
@@ -2636,9 +2638,17 @@ function toggleFullscreen() {
       els.videoPlayer.webkitEnterFullscreen();
     }
   } else {
-    document.exitFullscreen?.().catch(() => {});
+    document.exitFullscreen?.().finally(() => {
+      try { screen.orientation?.unlock?.(); } catch { /* ignore */ }
+    }).catch(() => {});
   }
 }
+
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement) {
+    try { screen.orientation?.unlock?.(); } catch { /* ignore */ }
+  }
+});
 
 els.bigPlayBtn?.addEventListener('click', () => {
   els.bigPlayBtn.classList.add('hidden');

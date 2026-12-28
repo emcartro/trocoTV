@@ -2,6 +2,7 @@ package com.localwebtor.tv
 
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -36,7 +37,7 @@ class MainActivity : AppCompatActivity() {
         recyclerGrid = findViewById(R.id.recyclerGrid)
         btnServer = findViewById(R.id.btnServer)
 
-        recyclerGrid.layoutManager = GridLayoutManager(this, 5)
+        recyclerGrid.layoutManager = GridLayoutManager(this, computeGridColumns(resources.configuration))
         adapter = PosterAdapter(items) { item -> onItemClicked(item) }
         recyclerGrid.adapter = adapter
 
@@ -49,6 +50,15 @@ class MainActivity : AppCompatActivity() {
 
         updateServerButtonLabel()
         loadCatalog("movie", "top", "Películas populares")
+    }
+
+    private fun computeGridColumns(config: Configuration): Int {
+        return if (config.orientation == Configuration.ORIENTATION_PORTRAIT) 2 else 5
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        (recyclerGrid.layoutManager as? GridLayoutManager)?.spanCount = computeGridColumns(newConfig)
     }
 
     private fun updateServerButtonLabel() {
