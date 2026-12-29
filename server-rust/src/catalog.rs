@@ -190,26 +190,27 @@ pub async fn get_catalog(
     if media_type != "movie" && media_type != "series" {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Tipo inválido" }))).into_response();
     }
-    let url = if let Some(s) = q.search.as_deref().filter(|s| !s.trim().is_empty()) {
-        format!(
-            "{}/catalog/{}/{}/search={}.json",
-            CINEMETA_BASE,
-            media_type,
-            catalog_id,
-            urlencoding::encode(s.trim())
-        )
-    } else if let Some(g) = q.genre.as_deref().filter(|s| !s.trim().is_empty()) {
-        format!(
-            "{}/catalog/{}/{}/genre={}.json",
-            CINEMETA_BASE,
-            media_type,
-            catalog_id,
-            urlencoding::encode(g.trim())
-        )
-    } else if let Some(skip) = q.skip.filter(|&s| s > 0) {
-        format!("{}/catalog/{}/{}/skip={}.json", CINEMETA_BASE, media_type, catalog_id, skip)
-    } else {
+    let mut extra_parts: Vec<String> = Vec::new();
+    if let Some(s) = q.search.as_deref().filter(|s| !s.trim().is_empty()) {
+        extra_parts.push(format!("search={}", urlencoding::encode(s.trim())));
+    }
+    if let Some(g) = q.genre.as_deref().filter(|s| !s.trim().is_empty()) {
+        extra_parts.push(format!("genre={}", urlencoding::encode(g.trim())));
+    }
+    if let Some(skip) = q.skip.filter(|&s| s > 0) {
+        extra_parts.push(format!("skip={}", skip));
+    }
+
+    let url = if extra_parts.is_empty() {
         format!("{}/catalog/{}/{}.json", CINEMETA_BASE, media_type, catalog_id)
+    } else {
+        format!(
+            "{}/catalog/{}/{}/{}.json",
+            CINEMETA_BASE,
+            media_type,
+            catalog_id,
+            extra_parts.join("&")
+        )
     };
 
     match http_client().get(&url).send().await {

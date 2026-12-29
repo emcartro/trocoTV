@@ -36,6 +36,8 @@ const state = {
   lastStreamDisplayTitle: '',
   activeQualityTab: '1080p', // '1080p' | '4k' | 'hdr' | 'all'
   streamViewMode: 'table',   // 'table' | 'cards'
+  // Category page state
+  activeCategory: null,
   // Library
   libraryTabs: document.querySelectorAll('.lib-tab[data-lib-tab]'),
   countFav: document.getElementById('countFav'),
@@ -103,6 +105,7 @@ const els = {
   navPlayerBtn: document.getElementById('navPlayerBtn'),
   views: {
     discover: document.getElementById('discoverView'),
+    category: document.getElementById('categoryView'),
     detail: document.getElementById('detailView'),
     library: document.getElementById('libraryView'),
     torrent: document.getElementById('torrentView'),
@@ -160,6 +163,15 @@ const els = {
   popularSeriesRow: document.getElementById('popularSeriesRow'),
   topMoviesRow: document.getElementById('topMoviesRow'),
   archiveMoviesRow: document.getElementById('archiveMoviesRow'),
+  // Category page
+  categoryBackBtn: document.getElementById('categoryBackBtn'),
+  categoryTitle: document.getElementById('categoryTitle'),
+  categoryBadge: document.getElementById('categoryBadge'),
+  categoryCount: document.getElementById('categoryCount'),
+  categoryGenreSelect: document.getElementById('categoryGenreSelect'),
+  categoryGrid: document.getElementById('categoryGrid'),
+  categoryLoadMoreWrap: document.getElementById('categoryLoadMoreWrap'),
+  categoryLoadMoreBtn: document.getElementById('categoryLoadMoreBtn'),
   // Detail
   detailBackdrop: document.getElementById('detailBackdrop'),
   detailBackBtn: document.getElementById('detailBackBtn'),
@@ -466,7 +478,8 @@ function switchView(viewName) {
     el.classList.toggle('hidden', key !== viewName);
   }
   els.navItems.forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.view === viewName);
+    const isDiscoverChild = viewName === 'category' && btn.dataset.view === 'discover';
+    btn.classList.toggle('active', btn.dataset.view === viewName || isDiscoverChild);
   });
 
   if (viewName === 'discover' && !state.catalogLoaded) {
@@ -1003,6 +1016,178 @@ async function fetchCatalogRow(type, catalogId, targetEl) {
   }
 }
 
+function createArchivePosterCard(m) {
+  const card = document.createElement('div');
+  card.className = 'poster-card';
+  card.innerHTML = `
+    <div class="poster-img-wrap">
+      <img src="${m.poster}" alt="${m.name}" loading="lazy" />
+      <span class="poster-rating">▶ Gratis</span>
+    </div>
+    <div class="poster-title" title="${m.name}">${m.name}</div>
+    <div class="poster-year">${m.year || 'Dominio público'}</div>
+  `;
+  card.addEventListener('click', () => playArchiveMovie(m));
+  return card;
+}
+
+const CATALOG_SECTIONS = {
+  'popular-movies': {
+    title: 'Películas populares',
+    badge: 'Cinemeta',
+    source: 'cinemeta',
+    type: 'movie',
+    catalogId: 'top'
+  },
+  'popular-series': {
+    title: 'Series populares',
+    badge: 'Cinemeta',
+    source: 'cinemeta',
+    type: 'series',
+    catalogId: 'top'
+  },
+  'top-movies': {
+    title: 'Mejor valoradas',
+    badge: 'IMDb Top',
+    source: 'cinemeta',
+    type: 'movie',
+    catalogId: 'imdbRating'
+  },
+  'archive-movies': {
+    title: 'Cine clásico (Dominio público)',
+    badge: 'Internet Archive · 1 clic',
+    source: 'archive',
+    type: 'movie',
+    catalogId: 'archive'
+  }
+};
+
+async function openCategoryView(categoryKey) {
+  const cfg = CATALOG_SECTIONS[categoryKey];
+  if (!cfg) return;
+
+  state.activeCategory = {
+    key: categoryKey,
+    ...cfg,
+    genre: '',
+    skip: 0,
+    items: [],
+    seenIds: new Set(),
+    loading: false,
+    hasMore: cfg.source === 'cinemeta'
+  };
+
+  els.categoryTitle.textContent = cfg.title;
+  els.categoryBadge.textContent = cfg.badge;
+  els.categoryCount.textContent = '';
+  els.categoryGenreSelect.value = '';
+  els.categoryGenreSelect.classList.toggle('hidden', cfg.source !== 'cinemeta');
+  els.categoryLoadMoreWrap.classList.add('hidden');
+
+  switchView('category');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  await loadCategoryItems({ reset: true });
+}
+
+async function loadCategoryItems({ reset = false } = {}) {
+  const cat = state.activeCategory;
+  if (!cat || cat.loading) return;
+  cat.loading = true;
+
+  if (reset) {
+    cat.skip = 0;
+    cat.items = [];
+    cat.seenIds = new Set();
+    cat.hasMore = cat.source === 'cinemeta';
+    els.categoryGrid.innerHTML = '<div class="row-loading" style="grid-column:1/-1"><div class="spinner"></div></div>';
+    els.categoryLoadMoreWrap.classList.add('hidden');
+  } else {
+    els.categoryLoadMoreBtn.disabled = true;
+    els.categoryLoadMoreBtn.textContent = 'Cargando más...';
+  }
+
+  try {
+    let batch = [];
+    if (cat.source === 'archive') {
+      const res = await fetch('/api/archive/movies');
+      const data = await res.json();
+      batch = data.metas || [];
+      cat.hasMore = false;
+    } else {
+      const params = new URLSearchParams();
+      if (cat.genre) params.set('genre', cat.genre);
+      if (cat.skip > 0) params.set('skip', String(cat.skip));
+      const qs = params.toString() ? `?${params.toString()}` : '';
+      const res = await fetch(`/api/catalog/${cat.type}/${cat.catalogId}${qs}`);
+      if (!res.ok) throw new Error('Error cargando categoría');
+      const data = await res.json();
+      batch = (data.metas || []).map((m) => ({ ...m, type: cat.type }));
+      if (batch.length < 20) {
+        cat.hasMore = false;
+      }
+      cat.skip += batch.length;
+    }
+
+    if (reset) {
+      els.categoryGrid.innerHTML = '';
+    }
+
+    let added = 0;
+    for (const item of batch) {
+      const idKey = item.id || item.archiveId || item.name;
+      if (cat.seenIds.has(idKey)) continue;
+      cat.seenIds.add(idKey);
+      cat.items.push(item);
+      added++;
+      if (cat.source === 'archive') {
+        els.categoryGrid.appendChild(createArchivePosterCard(item));
+      } else {
+        els.categoryGrid.appendChild(createPosterCard(item));
+      }
+    }
+
+    if (cat.items.length === 0) {
+      els.categoryGrid.innerHTML = '<div class="streams-empty" style="grid-column:1/-1">No se encontraron títulos en esta categoría con el filtro seleccionado.</div>';
+    }
+
+    if (!reset && added === 0) {
+      cat.hasMore = false;
+    }
+
+    els.categoryCount.textContent = `${cat.items.length} títulos`;
+    els.categoryLoadMoreWrap.classList.toggle('hidden', !cat.hasMore);
+  } catch {
+    if (reset) {
+      els.categoryGrid.innerHTML = '<div class="streams-empty" style="grid-column:1/-1">Error al cargar esta categoría. Intenta de nuevo.</div>';
+    } else {
+      showToast('Error al cargar más títulos');
+    }
+  } finally {
+    cat.loading = false;
+    els.categoryLoadMoreBtn.disabled = false;
+    els.categoryLoadMoreBtn.textContent = 'Cargar más títulos';
+  }
+}
+
+document.querySelectorAll('.section-header[data-category-key]').forEach((hdr) => {
+  const trigger = () => openCategoryView(hdr.dataset.categoryKey);
+  hdr.addEventListener('click', trigger);
+  hdr.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      trigger();
+    }
+  });
+});
+
+els.categoryBackBtn?.addEventListener('click', () => switchView('discover'));
+els.categoryGenreSelect?.addEventListener('change', () => {
+  if (!state.activeCategory) return;
+  state.activeCategory.genre = els.categoryGenreSelect.value;
+  loadCategoryItems({ reset: true });
+});
+els.categoryLoadMoreBtn?.addEventListener('click', () => loadCategoryItems({ reset: false }));
+
 async function loadArchiveMoviesRow() {
   if (!els.archiveMoviesRow) return;
   try {
@@ -1015,18 +1200,7 @@ async function loadArchiveMoviesRow() {
       return;
     }
     for (const m of metas) {
-      const card = document.createElement('div');
-      card.className = 'poster-card';
-      card.innerHTML = `
-        <div class="poster-img-wrap">
-          <img src="${m.poster}" alt="${m.name}" loading="lazy" />
-          <span class="poster-rating">▶ Gratis</span>
-        </div>
-        <div class="poster-title" title="${m.name}">${m.name}</div>
-        <div class="poster-year">${m.year || 'Dominio público'}</div>
-      `;
-      card.addEventListener('click', () => playArchiveMovie(m));
-      els.archiveMoviesRow.appendChild(card);
+      els.archiveMoviesRow.appendChild(createArchivePosterCard(m));
     }
   } catch {
     els.archiveMoviesRow.innerHTML = '<div class="muted small" style="padding:16px">No se pudo cargar Internet Archive.</div>';
@@ -1116,6 +1290,15 @@ els.clearSearchBtn.addEventListener('click', () => {
 // --- Detail View (Movie / Series + Episodes + Add-on Streams) ---
 async function openDetailView(type, id) {
   switchView('detail');
+  if (els.detailBackBtn) {
+    if (state.previousView === 'category' && state.activeCategory) {
+      els.detailBackBtn.textContent = `← Volver a ${state.activeCategory.title}`;
+    } else if (state.previousView === 'library') {
+      els.detailBackBtn.textContent = '← Volver a Mi Biblioteca';
+    } else {
+      els.detailBackBtn.textContent = '← Volver al catálogo';
+    }
+  }
   state.currentMeta = null;
   state.selectedEpisodeId = null;
 
@@ -1690,7 +1873,15 @@ async function loadStreamsForTarget(type, targetId, displayTitle) {
   renderStreamsList();
 }
 
-els.detailBackBtn.addEventListener('click', () => switchView('discover'));
+els.detailBackBtn.addEventListener('click', () => {
+  if (state.previousView === 'category' && state.activeCategory) {
+    switchView('category');
+  } else if (state.previousView === 'library') {
+    switchView('library');
+  } else {
+    switchView('discover');
+  }
+});
 
 els.detailFavBtn.addEventListener('click', () => {
   const m = state.currentMeta;

@@ -360,13 +360,108 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   margin-bottom: 14px;
+}
+
+.section-header.clickable {
+  cursor: pointer;
+  padding: 6px 10px;
+  margin: -6px -10px 10px;
+  border-radius: 10px;
+  transition: background 0.16s ease;
+}
+
+.section-header.clickable:hover {
+  background: rgba(13, 138, 152, 0.08);
+}
+
+.section-header.clickable:hover h2 {
+  color: var(--primary);
+}
+
+.section-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.section-see-all {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--primary);
+  background: rgba(13, 138, 152, 0.1);
+  border: 1px solid rgba(13, 138, 152, 0.24);
+  padding: 3px 10px;
+  border-radius: 999px;
+  transition: background 0.16s ease, transform 0.16s ease;
+}
+
+.section-header.clickable:hover .section-see-all {
+  background: var(--primary);
+  color: #fff;
+  transform: translateX(2px);
 }
 
 .section-header h2 {
   font-size: 1.2rem;
   font-weight: 700;
   letter-spacing: -0.01em;
+  transition: color 0.16s ease;
+}
+
+/* Category Full Page View */
+.category-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  margin-bottom: 22px;
+}
+
+.category-page-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.category-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.category-title-group h1 {
+  font-size: 1.45rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.category-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.category-page-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.category-load-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 28px;
+  margin-bottom: 12px;
 }
 
 .section-badge {

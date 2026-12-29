@@ -134,9 +134,12 @@
 
         <!-- Películas populares -->
         <div class="catalog-section">
-          <div class="section-header">
+          <div class="section-header clickable" data-category-key="popular-movies" role="button" tabindex="0" title="Ver todas las películas populares">
             <h2>Películas populares</h2>
-            <span class="section-badge">Cinemeta</span>
+            <div class="section-header-right">
+              <span class="section-badge">Cinemeta</span>
+              <span class="section-see-all">Ver todo →</span>
+            </div>
           </div>
           <div id="popularMoviesRow" class="poster-row">
             <div class="row-loading"><div class="spinner"></div></div>
@@ -145,9 +148,12 @@
 
         <!-- Series populares -->
         <div class="catalog-section">
-          <div class="section-header">
+          <div class="section-header clickable" data-category-key="popular-series" role="button" tabindex="0" title="Ver todas las series populares">
             <h2>Series populares</h2>
-            <span class="section-badge">Cinemeta</span>
+            <div class="section-header-right">
+              <span class="section-badge">Cinemeta</span>
+              <span class="section-see-all">Ver todo →</span>
+            </div>
           </div>
           <div id="popularSeriesRow" class="poster-row">
             <div class="row-loading"><div class="spinner"></div></div>
@@ -156,9 +162,12 @@
 
         <!-- Películas mejor valoradas -->
         <div class="catalog-section">
-          <div class="section-header">
+          <div class="section-header clickable" data-category-key="top-movies" role="button" tabindex="0" title="Ver todas las mejor valoradas">
             <h2>Mejor valoradas</h2>
-            <span class="section-badge">IMDb Top</span>
+            <div class="section-header-right">
+              <span class="section-badge">IMDb Top</span>
+              <span class="section-see-all">Ver todo →</span>
+            </div>
           </div>
           <div id="topMoviesRow" class="poster-row">
             <div class="row-loading"><div class="spinner"></div></div>
@@ -167,13 +176,62 @@
 
         <!-- Cine clásico de dominio público (Internet Archive) -->
         <div class="catalog-section">
-          <div class="section-header">
+          <div class="section-header clickable" data-category-key="archive-movies" role="button" tabindex="0" title="Ver todo el cine clásico">
             <h2>Cine clásico (Dominio público)</h2>
-            <span class="section-badge">Internet Archive · 1 clic</span>
+            <div class="section-header-right">
+              <span class="section-badge">Internet Archive · 1 clic</span>
+              <span class="section-see-all">Ver todo →</span>
+            </div>
           </div>
           <div id="archiveMoviesRow" class="poster-row">
             <div class="row-loading"><div class="spinner"></div></div>
           </div>
+        </div>
+      </section>
+
+      <!-- VISTA 1B: PÁGINA DE CATEGORÍA / SECCIÓN -->
+      <section id="categoryView" class="view-section hidden">
+        <div class="category-page-header">
+          <div class="category-page-left">
+            <button type="button" id="categoryBackBtn" class="btn btn-secondary btn-sm">← Volver al catálogo</button>
+            <div class="category-title-group">
+              <h1 id="categoryTitle">Categoría</h1>
+              <div class="category-meta-row">
+                <span id="categoryBadge" class="section-badge">Cinemeta</span>
+                <span id="categoryCount" class="muted small"></span>
+              </div>
+            </div>
+          </div>
+          <div class="category-page-controls">
+            <select id="categoryGenreSelect" class="select-input select-xs" title="Filtrar esta categoría por género">
+              <option value="">Todos los géneros</option>
+              <option value="Action">Acción</option>
+              <option value="Adventure">Aventura</option>
+              <option value="Animation">Animación</option>
+              <option value="Biography">Biografía</option>
+              <option value="Comedy">Comedia</option>
+              <option value="Crime">Crimen</option>
+              <option value="Documentary">Documental</option>
+              <option value="Drama">Drama</option>
+              <option value="Family">Familia</option>
+              <option value="Fantasy">Fantasía</option>
+              <option value="History">Historia</option>
+              <option value="Horror">Terror</option>
+              <option value="Music">Música</option>
+              <option value="Mystery">Misterio</option>
+              <option value="Romance">Romance</option>
+              <option value="Sci-Fi">Ciencia Ficción</option>
+              <option value="Thriller">Suspenso</option>
+              <option value="War">Bélica</option>
+              <option value="Western">Western</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="categoryGrid" class="poster-grid"></div>
+
+        <div id="categoryLoadMoreWrap" class="category-load-more hidden">
+          <button type="button" id="categoryLoadMoreBtn" class="btn btn-primary">Cargar más títulos</button>
         </div>
       </section>
 
