@@ -1,18 +1,18 @@
 :root {
-  /* Paleta Playa Caribeña de Colombia (Tayrona / San Andrés / Cartagena al atardecer) */
-  --bg: #0a191e;
-  --bg-rail: #071317;
-  --surface: #10242b;
-  --surface-2: #17333d;
-  --border: #244a56;
-  --text: #f6f1e7;
-  --muted: #9eb7bc;
-  --primary: #0fa3b1;      /* Turquesa Mar de los Siete Colores */
-  --primary-hover: #0d8d99;
-  --cyan: #e9c46a;         /* Sol dorado / arena cálida */
-  --coral: #e87a5d;        /* Atardecer caribeño */
-  --green: #38b08a;        /* Palmera tropical */
-  --danger: #d9534f;
+  /* Paleta Clara — Playa Caribeña de Colombia (San Andrés / Tayrona / Cartagena de día) */
+  --bg: #f6efe2;           /* Arena clara tibia */
+  --bg-rail: #0b4f5c;      /* Mar Caribe profundo en barra lateral */
+  --surface: #fffdf8;      /* Crema arena luminosa */
+  --surface-2: #efe6d5;    /* Arena húmeda suave */
+  --border: #dfd3be;       /* Borde arena tostada */
+  --text: #12313a;         /* Azul marino profundo (alta legibilidad) */
+  --muted: #527078;        /* Brisa marina */
+  --primary: #0d8a98;      /* Turquesa Mar de los Siete Colores */
+  --primary-hover: #096f7b;
+  --cyan: #0b6e7a;         /* Turquesa oscuro legible sobre fondo claro */
+  --coral: #d96548;        /* Coral de Cartagena */
+  --green: #1e8e68;        /* Verde palmera */
+  --danger: #c9453e;
   --radius: 12px;
 }
 
@@ -24,8 +24,7 @@
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-  background: radial-gradient(circle at 85% 5%, rgba(232, 122, 93, 0.1) 0%, transparent 38%),
-              radial-gradient(circle at 15% 0%, #12313b 0%, var(--bg) 52%);
+  background: linear-gradient(155deg, #f8f1e4 0%, #eef6f5 52%, #f4ead8 100%);
   color: var(--text);
   min-height: 100vh;
   line-height: 1.45;
@@ -85,7 +84,7 @@ body {
   background: transparent;
   border: 1px solid transparent;
   border-radius: 12px;
-  color: var(--muted);
+  color: rgba(246, 241, 231, 0.76);
   padding: 10px 4px;
   cursor: pointer;
   display: flex;
@@ -96,14 +95,14 @@ body {
 }
 
 .nav-item:hover {
-  color: var(--text);
-  background: var(--surface);
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .nav-item.active {
   color: #fff;
-  background: rgba(15, 163, 177, 0.22);
-  border-color: rgba(15, 163, 177, 0.55);
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.4);
 }
 
 .nav-icon {
@@ -127,7 +126,7 @@ body {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: rgba(10, 25, 30, 0.88);
+  background: rgba(255, 253, 248, 0.9);
   backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border);
   padding: 12px 24px;
@@ -182,7 +181,7 @@ body {
   gap: 8px;
   overflow-x: auto;
   border-bottom: 1px solid var(--border);
-  background: rgba(20, 18, 38, 0.7);
+  background: rgba(239, 230, 213, 0.72);
 }
 
 .active-pill {
@@ -268,13 +267,13 @@ body {
 }
 
 .btn-danger {
-  background: rgba(239, 68, 68, 0.14);
-  color: #fca5a5;
-  border: 1px solid rgba(239, 68, 68, 0.35);
+  background: rgba(201, 69, 62, 0.12);
+  color: #b42e27;
+  border: 1px solid rgba(201, 69, 62, 0.35);
 }
 
 .btn-danger:hover {
-  background: rgba(239, 68, 68, 0.25);
+  background: rgba(201, 69, 62, 0.22);
 }
 
 .btn-lg {
@@ -485,21 +484,21 @@ body {
 }
 
 .btn-active-fav {
-  background: rgba(251, 191, 36, 0.2) !important;
-  border-color: rgba(251, 191, 36, 0.6) !important;
-  color: #fde68a !important;
+  background: rgba(184, 125, 20, 0.16) !important;
+  border-color: rgba(184, 125, 20, 0.5) !important;
+  color: #855606 !important;
 }
 
 .btn-active-list {
-  background: rgba(123, 91, 245, 0.25) !important;
-  border-color: rgba(123, 91, 245, 0.65) !important;
-  color: #ddd6fe !important;
+  background: rgba(13, 138, 152, 0.16) !important;
+  border-color: rgba(13, 138, 152, 0.5) !important;
+  color: #08636e !important;
 }
 
 .btn-active-watched {
-  background: rgba(52, 211, 153, 0.2) !important;
-  border-color: rgba(52, 211, 153, 0.6) !important;
-  color: #a7f3d0 !important;
+  background: rgba(30, 142, 104, 0.16) !important;
+  border-color: rgba(30, 142, 104, 0.5) !important;
+  color: #126649 !important;
 }
 
 /* Library View */
@@ -536,16 +535,22 @@ body {
 }
 
 .lib-tab.active {
-  background: rgba(123, 91, 245, 0.22);
+  background: var(--primary);
   border-color: var(--primary);
   color: #fff;
 }
 
 .tab-count {
-  background: var(--bg);
+  background: rgba(18, 49, 58, 0.12);
   padding: 1px 7px;
   border-radius: 999px;
   font-size: 0.74rem;
+}
+
+.lib-tab.active .tab-count,
+.qual-tab.active .tab-count {
+  background: rgba(255, 255, 255, 0.25);
+  color: #fff;
 }
 
 .downloads-dir-bar {
@@ -667,8 +672,8 @@ body {
   inset: 0;
   background-size: cover;
   background-position: center top;
-  opacity: 0.22;
-  filter: blur(18px);
+  opacity: 0.14;
+  filter: blur(22px);
   transform: scale(1.06);
   pointer-events: none;
 }
@@ -691,11 +696,12 @@ body {
 .detail-hero {
   display: flex;
   gap: 24px;
-  background: rgba(16, 36, 43, 0.86);
+  background: rgba(255, 253, 248, 0.92);
   border: 1px solid var(--border);
   border-radius: 16px;
   padding: 20px 24px;
   backdrop-filter: blur(12px);
+  box-shadow: 0 8px 26px rgba(11, 79, 92, 0.08);
 }
 
 .detail-title-bar {
@@ -715,13 +721,15 @@ body {
   width: 360px;
   flex-shrink: 0;
   margin-top: 0;
-  background: rgba(16, 36, 43, 0.88);
+  background: rgba(255, 253, 248, 0.94);
+  box-shadow: 0 6px 20px rgba(11, 79, 92, 0.06);
 }
 
 .detail-lower .streams-panel {
   flex: 1;
   min-width: 0;
-  background: rgba(16, 36, 43, 0.88);
+  background: rgba(255, 253, 248, 0.94);
+  box-shadow: 0 6px 20px rgba(11, 79, 92, 0.06);
 }
 
 .streams-toolbar {
@@ -788,8 +796,8 @@ body {
 }
 
 .detail-desc {
-  color: #cbd5e1;
-  font-size: 0.92rem;
+  color: #294952;
+  font-size: 0.94rem;
   line-height: 1.55;
 }
 
@@ -818,16 +826,17 @@ body {
 .credit-chip {
   background: var(--surface-2);
   border: 1px solid var(--border);
-  color: #cbd5e1;
+  color: var(--text);
   font-size: 0.75rem;
-  padding: 2px 8px;
+  padding: 2px 9px;
   border-radius: 999px;
   cursor: pointer;
 }
 
 .credit-chip:hover {
-  border-color: var(--cyan);
-  color: #fff;
+  border-color: var(--primary);
+  background: rgba(13, 138, 152, 0.12);
+  color: var(--primary-hover);
 }
 
 .connection-bar {
@@ -875,9 +884,9 @@ body {
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 6px;
-  background: rgba(15, 163, 177, 0.18);
-  border: 1px solid rgba(15, 163, 177, 0.45);
-  color: #8ee3ec;
+  background: rgba(13, 138, 152, 0.12);
+  border: 1px solid rgba(13, 138, 152, 0.35);
+  color: #096f7b;
 }
 
 .fit-badge {
@@ -888,21 +897,21 @@ body {
 }
 
 .fit-ideal {
-  background: rgba(56, 176, 138, 0.18);
-  border: 1px solid rgba(56, 176, 138, 0.45);
-  color: #7ee2c0;
+  background: rgba(30, 142, 104, 0.14);
+  border: 1px solid rgba(30, 142, 104, 0.4);
+  color: #146c4e;
 }
 
 .fit-light {
-  background: rgba(233, 196, 106, 0.16);
-  border: 1px solid rgba(233, 196, 106, 0.45);
-  color: #f4dca0;
+  background: rgba(184, 125, 20, 0.13);
+  border: 1px solid rgba(184, 125, 20, 0.38);
+  color: #8c5c09;
 }
 
 .fit-heavy {
-  background: rgba(232, 122, 93, 0.16);
-  border: 1px solid rgba(232, 122, 93, 0.45);
-  color: #f7b39e;
+  background: rgba(217, 101, 72, 0.14);
+  border: 1px solid rgba(217, 101, 72, 0.4);
+  color: #a84229;
 }
 
 .quality-tabs {
@@ -940,7 +949,7 @@ body {
 }
 
 .qual-tab.active {
-  background: rgba(15, 163, 177, 0.24);
+  background: var(--primary);
   border-color: var(--primary);
   color: #fff;
 }
@@ -954,9 +963,9 @@ body {
   font-weight: 700;
   padding: 2px 6px;
   border-radius: 5px;
-  background: rgba(232, 122, 93, 0.2);
-  border: 1px solid rgba(232, 122, 93, 0.5);
-  color: #fbd3c4;
+  background: rgba(217, 101, 72, 0.15);
+  border: 1px solid rgba(217, 101, 72, 0.4);
+  color: #a84229;
 }
 
 .seed-badge {
@@ -964,9 +973,9 @@ body {
   font-weight: 600;
   padding: 2px 6px;
   border-radius: 5px;
-  background: rgba(52, 211, 153, 0.14);
-  border: 1px solid rgba(52, 211, 153, 0.35);
-  color: var(--green);
+  background: rgba(30, 142, 104, 0.14);
+  border: 1px solid rgba(30, 142, 104, 0.35);
+  color: #146c4e;
 }
 
 .lang-badge {
@@ -974,9 +983,9 @@ body {
   font-weight: 600;
   padding: 2px 6px;
   border-radius: 5px;
-  background: rgba(251, 191, 36, 0.16);
-  border: 1px solid rgba(251, 191, 36, 0.45);
-  color: #fde68a;
+  background: rgba(184, 125, 20, 0.15);
+  border: 1px solid rgba(184, 125, 20, 0.4);
+  color: #8c5c09;
 }
 
 /* Episodes panel */
@@ -1956,9 +1965,10 @@ body {
 }
 
 .lang-chip:has(input:checked) {
-  background: rgba(123, 91, 245, 0.22);
+  background: rgba(13, 138, 152, 0.15);
   border-color: var(--primary);
-  color: #fff;
+  color: #096f7b;
+  font-weight: 600;
 }
 
 .lang-chip input {
@@ -2003,8 +2013,8 @@ body {
     justify-content: flex-start;
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
     border-right: none;
-    border-top: 1px solid var(--border);
-    background: rgba(7, 19, 23, 0.96);
+    border-top: 1px solid rgba(255, 255, 255, 0.15);
+    background: rgba(11, 79, 92, 0.97);
     backdrop-filter: blur(14px);
     z-index: 90;
     gap: 4px;
