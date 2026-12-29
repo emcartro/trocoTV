@@ -337,17 +337,14 @@ const els = {
   audioTrackSelect: document.getElementById('audioTrackSelect'),
   subtitleControls: document.getElementById('subtitleControls'),
   subtitleSelect: document.getElementById('subtitleSelect'),
+  activeSubTools: document.getElementById('activeSubTools'),
   subtitleSizeSelect: document.getElementById('subtitleSizeSelect'),
   subOffsetMinusBtn: document.getElementById('subOffsetMinusBtn'),
   subOffsetResetBtn: document.getElementById('subOffsetResetBtn'),
   subOffsetPlusBtn: document.getElementById('subOffsetPlusBtn'),
   subAutoSyncBtn: document.getElementById('subAutoSyncBtn'),
-  openSubModalBtn: document.getElementById('openSubModalBtn'),
   openSubModal: document.getElementById('openSubModal'),
   closeOpenSubModalBtn: document.getElementById('closeOpenSubModalBtn'),
-  subMasterOffBtn: document.getElementById('subMasterOffBtn'),
-  subMasterOnBtn: document.getElementById('subMasterOnBtn'),
-  subOptionsBody: document.getElementById('subOptionsBody'),
   openSubSearchForm: document.getElementById('openSubSearchForm'),
   openSubQueryInput: document.getElementById('openSubQueryInput'),
   openSubSeasonInput: document.getElementById('openSubSeasonInput'),
@@ -1104,6 +1101,9 @@ async function openLocalFilePlayer(filename) {
   state.currentMediaContext = { title: filename, poster: '' };
 
   els.navPlayerBtn.classList.remove('hidden');
+  els.overlaySpeedPill.classList.remove('live-pill');
+  els.overlayPeersPill.classList.remove('hidden');
+  els.streamModeBadge.classList.remove('hidden');
   switchView('player');
 
   els.metadataLoading.classList.add('hidden');
@@ -1596,6 +1596,9 @@ function playDirectHlsOrVideo({ title, subtitle, poster, streamUrl, sourceLabel 
   state.currentMediaContext = { title, poster: poster || '' };
 
   els.navPlayerBtn.classList.remove('hidden');
+  els.overlaySpeedPill.classList.remove('live-pill');
+  els.overlayPeersPill.classList.remove('hidden');
+  els.streamModeBadge.classList.remove('hidden');
   switchView('player');
   els.metadataLoading.classList.add('hidden');
   els.mediaStage.classList.remove('hidden');
@@ -1605,9 +1608,18 @@ function playDirectHlsOrVideo({ title, subtitle, poster, streamUrl, sourceLabel 
   els.fileList.innerHTML = `<div class="file-item active"><span class="file-icon">${isLive ? '📡' : '🎬'}</span><div class="file-info"><div class="file-name">${title}</div><div class="file-sub"><span>${subtitle || badge}</span></div></div></div>`;
   els.overlayTitle.textContent = title;
   els.overlaySubmeta.textContent = subtitle || '';
-  els.overlaySpeedPill.textContent = isLive ? '● EN VIVO' : sourceLabel;
-  els.overlayPeersPill.textContent = badge;
-  els.streamModeBadge.textContent = badge;
+  if (isLive) {
+    els.overlaySpeedPill.textContent = '● EN VIVO';
+    els.overlaySpeedPill.classList.add('live-pill');
+    els.overlayPeersPill.classList.add('hidden');
+    els.streamModeBadge.classList.add('hidden');
+  } else {
+    els.overlaySpeedPill.textContent = sourceLabel;
+    els.overlaySpeedPill.classList.remove('live-pill');
+    els.overlayPeersPill.classList.add('hidden');
+    els.streamModeBadge.classList.remove('hidden');
+    els.streamModeBadge.textContent = badge;
+  }
   els.downloadCurrentBtn.href = streamUrl;
   els.copyStreamBtn.dataset.url = streamUrl;
   els.vlcPlaylistBtn.href = streamUrl;
@@ -1821,11 +1833,11 @@ function renderLiveTvGrid() {
       if (ch.ref) proxiedUrl += `&ref=${encodeURIComponent(ch.ref)}`;
       playDirectHlsOrVideo({
         title: ch.name,
-        subtitle: `${ch.group || 'TV en Vivo'} • Transmisión en directo`,
+        subtitle: ch.group || 'TV Abierta',
         poster: ch.logo || '',
         streamUrl: proxiedUrl,
         sourceLabel: '📡 TV en Vivo',
-        badge: 'EN VIVO',
+        badge: 'HLS',
         isLive: true
       });
     });
@@ -3282,6 +3294,68 @@ function saveAddonsToStorage() {
   }
 }
 
+async function testAddonHealth(addon, statusEl, btnEl) {
+  if (!statusEl || !btnEl) return;
+  btnEl.disabled = true;
+  btnEl.textContent = '⏳ Probando...';
+  statusEl.className = 'addon-health-badge testing';
+  statusEl.textContent = 'Conectando con el add-on...';
+
+  const t0 = performance.now();
+  try {
+    const mRes = await fetch(`/api/addon/manifest?url=${encodeURIComponent(addon.baseUrl + '/manifest.json')}`);
+    const mMs = Math.round(performance.now() - t0);
+    if (!mRes.ok) {
+      statusEl.className = 'addon-health-badge err';
+      statusEl.textContent = `❌ Sin respuesta (HTTP ${mRes.status})`;
+      return;
+    }
+
+    const resources = addon.manifest?.resources || [];
+    const hasStream = resources.some((r) => (typeof r === 'string' ? r === 'stream' : r?.name === 'stream'));
+    const hasCatalog = Array.isArray(addon.manifest?.catalogs) && addon.manifest.catalogs.length > 0;
+
+    if (hasStream) {
+      const qs = new URLSearchParams({ baseUrl: addon.baseUrl, type: 'movie', id: 'tt0133093' });
+      const sRes = await fetch(`/api/addon/streams?${qs.toString()}`);
+      const totalMs = Math.round(performance.now() - t0);
+      if (sRes.ok) {
+        const sData = await sRes.json();
+        const count = Array.isArray(sData.streams) ? sData.streams.length : 0;
+        if (count > 0) {
+          statusEl.className = 'addon-health-badge ok';
+          statusEl.textContent = `✅ En línea · ${totalMs} ms · ${count} fuentes de prueba`;
+        } else {
+          statusEl.className = 'addon-health-badge warn';
+          statusEl.textContent = `⚠️ Manifiesto OK (${mMs} ms) · 0 fuentes en prueba`;
+        }
+        return;
+      }
+    } else if (hasCatalog) {
+      const c = addon.manifest.catalogs[0];
+      const qs = new URLSearchParams({ baseUrl: addon.baseUrl, type: c.type, id: c.id });
+      const cRes = await fetch(`/api/addon/catalog?${qs.toString()}`);
+      const totalMs = Math.round(performance.now() - t0);
+      if (cRes.ok) {
+        const cData = await cRes.json();
+        const count = Array.isArray(cData.metas) ? cData.metas.length : 0;
+        statusEl.className = count > 0 ? 'addon-health-badge ok' : 'addon-health-badge warn';
+        statusEl.textContent = `${count > 0 ? '✅' : '⚠️'} En línea · ${totalMs} ms · ${count} títulos`;
+        return;
+      }
+    }
+
+    statusEl.className = 'addon-health-badge ok';
+    statusEl.textContent = `✅ Manifiesto activo · ${mMs} ms`;
+  } catch {
+    statusEl.className = 'addon-health-badge err';
+    statusEl.textContent = '❌ Error de red o tiempo agotado';
+  } finally {
+    btnEl.disabled = false;
+    btnEl.textContent = '🩺 Probar';
+  }
+}
+
 function renderInstalledAddons() {
   els.installedAddonsList.innerHTML = '';
 
@@ -3313,13 +3387,22 @@ function renderInstalledAddons() {
         <h3>${addon.manifest.name} <span class="section-badge">v${addon.manifest.version || '1.0'}</span></h3>
         <p>${addon.manifest.description || 'Complemento compatible con Stremio'}</p>
         <code>${addon.baseUrl}/manifest.json</code>
+        <div class="addon-health-badge hidden"></div>
       </div>
-      <button type="button" class="btn btn-danger btn-xs">Desinstalar</button>
+      <div class="addon-card-actions">
+        <button type="button" class="btn btn-secondary btn-xs test-addon-btn">🩺 Probar</button>
+        <button type="button" class="btn btn-danger btn-xs remove-addon-btn">Desinstalar</button>
+      </div>
     `;
-    card.querySelector('button').addEventListener('click', () => {
+    const statusEl = card.querySelector('.addon-health-badge');
+    const testBtn = card.querySelector('.test-addon-btn');
+    testBtn.addEventListener('click', () => testAddonHealth(addon, statusEl, testBtn));
+
+    card.querySelector('.remove-addon-btn').addEventListener('click', () => {
       state.addons = state.addons.filter((a) => a.baseUrl !== addon.baseUrl);
       saveAddonsToStorage();
       renderInstalledAddons();
+      loadAddonCatalogSections();
       showToast(`Complemento eliminado: ${addon.manifest.name}`);
     });
     els.installedAddonsList.appendChild(card);
@@ -3335,6 +3418,7 @@ async function installManifestUrl(url, silent = false) {
   state.addons.push({ baseUrl: data.baseUrl, manifest: data.manifest });
   saveAddonsToStorage();
   renderInstalledAddons();
+  loadAddonCatalogSections();
   if (!silent) showToast(`✅ Instalado: ${data.manifest.name}`);
   return data;
 }
@@ -3819,6 +3903,9 @@ function openTorrentView(torrentData) {
   }
 
   els.navPlayerBtn.classList.remove('hidden');
+  els.overlaySpeedPill.classList.remove('live-pill');
+  els.overlayPeersPill.classList.remove('hidden');
+  els.streamModeBadge.classList.remove('hidden');
   switchView('player');
   updateTorrentUI(torrentData);
   startPolling();
@@ -4230,6 +4317,23 @@ function populateAudioTracks(probe) {
   els.audioTrackSelect.value = String(state.audioTrackIndex);
 }
 
+function appendSubtitleActionOptions() {
+  const actionsGrp = document.createElement('optgroup');
+  actionsGrp.label = 'Más opciones';
+
+  const searchOpt = document.createElement('option');
+  searchOpt.value = '__search__';
+  searchOpt.textContent = '🔍 Buscar subtítulos online...';
+  actionsGrp.appendChild(searchOpt);
+
+  const localOpt = document.createElement('option');
+  localOpt.value = '__local__';
+  localOpt.textContent = '📁 Cargar .srt / .vtt local...';
+  actionsGrp.appendChild(localOpt);
+
+  els.subtitleSelect.appendChild(actionsGrp);
+}
+
 function populateSubtitles(torrent, probe) {
   els.subtitleSelect.innerHTML = '<option value="">💬 Subtítulos: Off</option>';
 
@@ -4239,8 +4343,8 @@ function populateSubtitles(torrent, probe) {
   if (embeddedSubs.length > 0) {
     const grp = document.createElement('optgroup');
     grp.label = embeddedSubs.length < allEmbedded.length
-      ? `Subtítulos en el video (${embeddedSubs.length} de ${allEmbedded.length})`
-      : 'Subtítulos en el video';
+      ? `En el video (${embeddedSubs.length} de ${allEmbedded.length})`
+      : 'En el video';
     for (const sub of embeddedSubs) {
       const opt = document.createElement('option');
       opt.value = `embedded:${sub.index}`;
@@ -4250,11 +4354,18 @@ function populateSubtitles(torrent, probe) {
     els.subtitleSelect.appendChild(grp);
   }
 
-  const externalSubs = (torrent.files || []).filter((f) => f.type === 'subtitle');
-  if (externalSubs.length > 0) {
+  const allExternalSubs = (torrent.files || []).filter((f) => f.type === 'subtitle');
+  const filteredExternal = filterTracksByAllowedLangs(
+    allExternalSubs.map((f) => ({ ...f, label: f.name })),
+    prefs.subs,
+    prefs.includeUnknown
+  );
+  if (filteredExternal.length > 0) {
     const grp = document.createElement('optgroup');
-    grp.label = 'Archivos en el torrent';
-    for (const sub of externalSubs) {
+    grp.label = filteredExternal.length < allExternalSubs.length
+      ? `En el torrent (${filteredExternal.length} de ${allExternalSubs.length})`
+      : 'En el torrent';
+    for (const sub of filteredExternal) {
       const opt = document.createElement('option');
       opt.value = `external:${sub.index}`;
       opt.textContent = `📄 ${sub.name}`;
@@ -4262,6 +4373,8 @@ function populateSubtitles(torrent, probe) {
     }
     els.subtitleSelect.appendChild(grp);
   }
+
+  appendSubtitleActionOptions();
 }
 
 async function selectFile(fileIndex) {
@@ -4558,8 +4671,23 @@ function applySubtitleSize(sizeClass) {
 
 els.subtitleSizeSelect.addEventListener('change', (e) => applySubtitleSize(e.target.value));
 els.subtitleSelect.addEventListener('change', (e) => {
-  if (e.target.value) setSubtitlesEnabled(true);
-  activateSubtitleChoice(e.target.value);
+  const val = e.target.value;
+  if (val === '__search__') {
+    els.subtitleSelect.value = state.activeSubChoice || '';
+    openOpenSubModal();
+    return;
+  }
+  if (val === '__local__') {
+    els.subtitleSelect.value = state.activeSubChoice || '';
+    els.localSubInput?.click();
+    return;
+  }
+  if (!val) {
+    setSubtitlesEnabled(false);
+    return;
+  }
+  setSubtitlesEnabled(true);
+  activateSubtitleChoice(val);
 });
 
 els.subOffsetMinusBtn.addEventListener('click', () => setSubtitleOffset(state.subtitleOffsetSec - 0.5));
@@ -4580,16 +4708,7 @@ function guessQueryFromFilename(rawName) {
 
 function setSubtitlesEnabled(enabled) {
   state.subtitlesEnabled = Boolean(enabled);
-  els.subOptionsBody?.classList.toggle('hidden', !state.subtitlesEnabled);
-  els.subMasterOnBtn?.classList.toggle('btn-primary', state.subtitlesEnabled);
-  els.subMasterOnBtn?.classList.toggle('btn-secondary', !state.subtitlesEnabled);
-  els.subMasterOffBtn?.classList.toggle('btn-primary', !state.subtitlesEnabled);
-  els.subMasterOffBtn?.classList.toggle('btn-secondary', state.subtitlesEnabled);
-
-  if (els.openSubModalBtn) {
-    els.openSubModalBtn.textContent = state.subtitlesEnabled ? '💬 Subtítulos: On' : '💬 Subtítulos: Off';
-    els.openSubModalBtn.classList.toggle('primary-play', state.subtitlesEnabled);
-  }
+  els.activeSubTools?.classList.toggle('hidden', !state.subtitlesEnabled);
 
   if (!state.subtitlesEnabled) {
     state.activeSubChoice = '';
@@ -4597,18 +4716,6 @@ function setSubtitlesEnabled(enabled) {
     clearActiveSubtitles();
   }
 }
-
-els.subMasterOffBtn?.addEventListener('click', () => {
-  setSubtitlesEnabled(false);
-  showToast('Subtítulos desactivados');
-});
-
-els.subMasterOnBtn?.addEventListener('click', () => {
-  setSubtitlesEnabled(true);
-  if (els.openSubQueryInput.value.trim() && els.openSubResultsList.children.length === 0) {
-    runOpenSubtitlesSearch();
-  }
-});
 
 els.saveSubdlKeyBtn?.addEventListener('click', () => {
   const key = (els.subdlApiKeyInput?.value || '').trim();
@@ -4727,13 +4834,11 @@ function openOpenSubModal() {
     els.openSubEpisodeInput.value = guessed.episode ? String(guessed.episode) : '';
   }
 
-  setSubtitlesEnabled(state.subtitlesEnabled);
-  if (state.subtitlesEnabled && els.openSubQueryInput.value.trim()) {
+  if (els.openSubQueryInput.value.trim()) {
     runOpenSubtitlesSearch();
   }
 }
 
-els.openSubModalBtn.addEventListener('click', openOpenSubModal);
 els.closeOpenSubModalBtn.addEventListener('click', () => els.openSubModal.classList.add('hidden'));
 els.openSubModal.addEventListener('click', (e) => {
   if (e.target === els.openSubModal) els.openSubModal.classList.add('hidden');
@@ -4792,6 +4897,7 @@ els.localSubInput.addEventListener('change', async (e) => {
   }
   opt.textContent = `📁 ${file.name}`;
   els.subtitleSelect.value = 'local';
+  setSubtitlesEnabled(true);
   activateSubtitleChoice('local');
   e.target.value = '';
 });
