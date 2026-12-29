@@ -384,6 +384,20 @@ const els = {
 };
 
 // --- Utilities ---
+function renderTrocoLoader(label = 'Cargando', { large = false, spanGrid = false } = {}) {
+  const style = spanGrid ? ' style="grid-column:1/-1"' : '';
+  return `<div class="row-loading"${style}>
+    <div class="troco-loader${large ? ' lg' : ''}">
+      <div class="troco-loader-emblem">
+        <span class="troco-signal-ring"></span>
+        <span class="troco-signal-ring delay"></span>
+        <img src="/assets/logo-icon.png" alt="trocoTV" class="troco-loader-img" />
+      </div>
+      <div class="troco-loader-text">${label}<span class="troco-dots"><span>.</span><span>.</span><span>.</span></span></div>
+    </div>
+  </div>`;
+}
+
 function formatBytes(bytes) {
   if (!bytes || bytes <= 0) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -1225,7 +1239,7 @@ async function runDiscoverFilter({ keepSearch = true } = {}) {
   if (hideWatched) summaryParts.push('Sin vistas');
 
   els.searchResultsTitle.textContent = `Resultados: ${summaryParts.join(' · ') || 'Catálogo'}`;
-  els.searchResultsGrid.innerHTML = '<div class="row-loading"><div class="spinner"></div></div>';
+  els.searchResultsGrid.innerHTML = renderTrocoLoader('Cargando resultados', { spanGrid: true });
 
   try {
     const res = await fetch(`/api/discover?${params.toString()}`);
@@ -1480,7 +1494,7 @@ async function loadCategoryItems({ reset = false } = {}) {
     cat.items = [];
     cat.seenIds = new Set();
     cat.hasMore = cat.source === 'cinemeta';
-    els.categoryGrid.innerHTML = '<div class="row-loading" style="grid-column:1/-1"><div class="spinner"></div></div>';
+    els.categoryGrid.innerHTML = renderTrocoLoader('Cargando categoría', { spanGrid: true });
     els.categoryLoadMoreWrap.classList.add('hidden');
   } else {
     els.categoryLoadMoreBtn.disabled = true;
@@ -1747,7 +1761,7 @@ async function openDetailView(type, id) {
   els.detailPoster.removeAttribute('src');
   els.detailBackdrop.style.backgroundImage = '';
   els.episodesPanel.classList.add('hidden');
-  els.streamsList.innerHTML = '<div class="row-loading"><div class="spinner"></div></div>';
+  els.streamsList.innerHTML = renderTrocoLoader('Cargando fuentes');
 
   try {
     const res = await fetch(`/api/meta/${type}/${encodeURIComponent(id)}`);
@@ -2292,7 +2306,7 @@ async function loadStreamsForTarget(type, targetId, displayTitle) {
     return;
   }
 
-  els.streamsList.innerHTML = '<div class="row-loading"><div class="spinner"></div></div>';
+  els.streamsList.innerHTML = renderTrocoLoader('Cargando fuentes');
 
   const results = await Promise.all(
     streamAddons.map(async (addon) => {
@@ -3692,7 +3706,7 @@ async function runOpenSubtitlesSearch() {
     qs.set('addonUrls', subAddonUrls.join(','));
   }
 
-  els.openSubResultsList.innerHTML = '<div class="row-loading"><div class="spinner"></div></div>';
+  els.openSubResultsList.innerHTML = renderTrocoLoader('Buscando subtítulos');
 
   try {
     const res = await fetch(`/api/opensubtitles/search?${qs.toString()}`);
@@ -3910,7 +3924,7 @@ document.querySelectorAll('.chip[data-sample]').forEach((btn) => {
 
 // --- DLNA / UPnP Cast to TV (Samsung, LG, Sony, etc.) ---
 async function scanDlnaDevices() {
-  els.castDevicesList.innerHTML = '<div class="row-loading"><div class="spinner"></div></div>';
+  els.castDevicesList.innerHTML = renderTrocoLoader('Buscando televisores');
   els.castLanInfo.textContent = 'Escaneando tu red Wi-Fi (SSDP/UPnP)...';
 
   try {

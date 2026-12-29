@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>trocoTV — Centro Multimedia Torrent</title>
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -12,7 +14,7 @@
     <header class="tv-navbar" aria-label="Navegación principal">
       <div class="tv-nav-left">
         <button type="button" class="nav-brand" id="navBrandBtn" title="trocoTV Inicio">
-          <span class="brand-play">▶</span>
+          <img src="/assets/logo-icon.png" alt="trocoTV" class="brand-logo-img" />
           <span class="brand-text">trocoTV</span>
         </button>
 
@@ -224,7 +226,7 @@
           <div class="carousel-wrap">
             <button type="button" class="carousel-arrow left" data-scroll-target="popularMoviesRow" data-dir="-1" aria-label="Desplazar izquierda">‹</button>
             <div id="popularMoviesRow" class="poster-row">
-              <div class="row-loading"><div class="spinner"></div></div>
+              <div class="row-loading"><div class="troco-loader"><div class="troco-loader-emblem"><span class="troco-signal-ring"></span><span class="troco-signal-ring delay"></span><img src="/assets/logo-icon.png" alt="trocoTV" class="troco-loader-img" /></div><div class="troco-loader-text">Cargando<span class="troco-dots"><span>.</span><span>.</span><span>.</span></span></div></div></div>
             </div>
             <button type="button" class="carousel-arrow right" data-scroll-target="popularMoviesRow" data-dir="1" aria-label="Desplazar derecha">›</button>
           </div>
@@ -242,7 +244,7 @@
           <div class="carousel-wrap">
             <button type="button" class="carousel-arrow left" data-scroll-target="popularSeriesRow" data-dir="-1" aria-label="Desplazar izquierda">‹</button>
             <div id="popularSeriesRow" class="poster-row">
-              <div class="row-loading"><div class="spinner"></div></div>
+              <div class="row-loading"><div class="troco-loader"><div class="troco-loader-emblem"><span class="troco-signal-ring"></span><span class="troco-signal-ring delay"></span><img src="/assets/logo-icon.png" alt="trocoTV" class="troco-loader-img" /></div><div class="troco-loader-text">Cargando<span class="troco-dots"><span>.</span><span>.</span><span>.</span></span></div></div></div>
             </div>
             <button type="button" class="carousel-arrow right" data-scroll-target="popularSeriesRow" data-dir="1" aria-label="Desplazar derecha">›</button>
           </div>
@@ -260,7 +262,7 @@
           <div class="carousel-wrap">
             <button type="button" class="carousel-arrow left" data-scroll-target="topMoviesRow" data-dir="-1" aria-label="Desplazar izquierda">‹</button>
             <div id="topMoviesRow" class="poster-row">
-              <div class="row-loading"><div class="spinner"></div></div>
+              <div class="row-loading"><div class="troco-loader"><div class="troco-loader-emblem"><span class="troco-signal-ring"></span><span class="troco-signal-ring delay"></span><img src="/assets/logo-icon.png" alt="trocoTV" class="troco-loader-img" /></div><div class="troco-loader-text">Cargando<span class="troco-dots"><span>.</span><span>.</span><span>.</span></span></div></div></div>
             </div>
             <button type="button" class="carousel-arrow right" data-scroll-target="topMoviesRow" data-dir="1" aria-label="Desplazar derecha">›</button>
           </div>
@@ -278,7 +280,7 @@
           <div class="carousel-wrap">
             <button type="button" class="carousel-arrow left" data-scroll-target="archiveMoviesRow" data-dir="-1" aria-label="Desplazar izquierda">‹</button>
             <div id="archiveMoviesRow" class="poster-row">
-              <div class="row-loading"><div class="spinner"></div></div>
+              <div class="row-loading"><div class="troco-loader"><div class="troco-loader-emblem"><span class="troco-signal-ring"></span><span class="troco-signal-ring delay"></span><img src="/assets/logo-icon.png" alt="trocoTV" class="troco-loader-img" /></div><div class="troco-loader-text">Cargando<span class="troco-dots"><span>.</span><span>.</span><span>.</span></span></div></div></div>
             </div>
             <button type="button" class="carousel-arrow right" data-scroll-target="archiveMoviesRow" data-dir="1" aria-label="Desplazar derecha">›</button>
           </div>
@@ -493,6 +495,7 @@
       <!-- VISTA 3: ABRIR TORRENT DIRECTO -->
       <section id="torrentView" class="view-section hidden">
         <div class="hero">
+          <img src="/assets/logo-full.png" alt="trocoTV" class="brand-logo-full" />
           <h1>Abrir Torrent, Magnet o InfoHash</h1>
           <p class="subtitle">
             Reproducción 100% local con transcodificación FFmpeg de audio (AC3/EAC3/DTS → AAC), pistas múltiples y subtítulos embebidos.
@@ -716,7 +719,14 @@
           <div class="player-main">
             <!-- Estado de carga de metadatos -->
             <div id="metadataLoading" class="stage-placeholder hidden">
-              <div class="spinner"></div>
+              <div class="troco-loader lg">
+                <div class="troco-loader-emblem">
+                  <span class="troco-signal-ring"></span>
+                  <span class="troco-signal-ring delay"></span>
+                  <img src="/assets/logo-icon.png" alt="trocoTV" class="troco-loader-img" />
+                </div>
+                <div class="troco-loader-text">Cargando<span class="troco-dots"><span>.</span><span>.</span><span>.</span></span></div>
+              </div>
               <h3>Conectando con peers y descargando metadatos...</h3>
               <p id="loadingHashText" class="muted"></p>
               <p id="loadingPeersText" class="muted small">Peers conectados: 0</p>
@@ -731,8 +741,14 @@
 
               <!-- Overlay de análisis FFprobe -->
               <div id="probeOverlay" class="probe-overlay hidden">
-                <div class="spinner"></div>
-                <span id="probeOverlayText">Analizando pistas de audio y subtítulos...</span>
+                <div class="troco-loader on-dark">
+                  <div class="troco-loader-emblem">
+                    <span class="troco-signal-ring"></span>
+                    <span class="troco-signal-ring delay"></span>
+                    <img src="/assets/logo-icon.png" alt="trocoTV" class="troco-loader-img" />
+                  </div>
+                </div>
+                <span id="probeOverlayText">Cargando pistas de audio y subtítulos...</span>
               </div>
 
               <!-- Barra superior flotante sobre el video -->
@@ -1028,6 +1044,9 @@
 
       <!-- Vista Invitado (Login / Registro) -->
       <div id="authGuestPane" style="display:flex;flex-direction:column;gap:12px">
+        <div class="auth-logo-wrap">
+          <img src="/assets/logo-full.png" alt="trocoTV" class="auth-logo-full" />
+        </div>
         <div class="auth-tabs">
           <button type="button" class="auth-tab active" data-auth-tab="login">Iniciar sesión</button>
           <button type="button" class="auth-tab" data-auth-tab="register">Crear cuenta</button>
