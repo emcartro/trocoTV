@@ -163,7 +163,7 @@
             <option value="Western">Western</option>
           </select>
 
-          <input type="text" id="filterYear" class="filter-field sm" placeholder="Año (2024 o 2015-2025)" autocomplete="off" />
+          <input type="text" id="filterYear" class="filter-field sm" placeholder="Año (2026 o 2018-2026)" autocomplete="off" />
           <select id="filterMinRating" class="select-input" title="Puntuación mínima IMDb">
             <option value="">IMDb: Cualquiera</option>
             <option value="6">★ 6.0+</option>
@@ -332,16 +332,17 @@
 
           <select id="categoryYearPreset" class="select-input" title="Filtrar por año o década">
             <option value="">Año: Todos</option>
+            <option value="2026">2026</option>
             <option value="2025">2025</option>
             <option value="2024">2024</option>
-            <option value="2020-2025">2020 – 2025</option>
+            <option value="2020-2026">2020 – 2026</option>
             <option value="2010-2019">2010s</option>
             <option value="2000-2009">2000s</option>
             <option value="1990-1999">90s</option>
             <option value="1900-1989">Clásicos (&lt;1990)</option>
           </select>
 
-          <input type="text" id="categoryYearInput" class="filter-field sm" placeholder="Año exacto (ej. 2018-2024)" autocomplete="off" />
+          <input type="text" id="categoryYearInput" class="filter-field sm" placeholder="Año exacto (ej. 2026 o 2018-2026)" autocomplete="off" />
 
           <select id="categorySortSelect" class="select-input" title="Ordenar por">
             <option value="popular">Orden: Popularidad</option>
@@ -593,7 +594,7 @@
             <option value="movie">Películas</option>
             <option value="series">Series</option>
           </select>
-          <input type="text" id="libYearInput" class="filter-field sm" placeholder="Año (ej. 2024 o 2015-2025)" autocomplete="off" />
+          <input type="text" id="libYearInput" class="filter-field sm" placeholder="Año (ej. 2026 o 2018-2026)" autocomplete="off" />
           <select id="libSortSelect" class="select-input" title="Ordenar Mi Lista">
             <option value="recent">Orden: Agregado reciente</option>
             <option value="rating">Mejor IMDb</option>

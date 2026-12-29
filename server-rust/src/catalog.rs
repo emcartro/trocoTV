@@ -276,6 +276,30 @@ pub async fn discover_catalog(Query(q): Query<DiscoverQuery>) -> impl IntoRespon
             urls.push((t.to_string(), format!("{}/catalog/{}/top/skip=50.json", CINEMETA_BASE, t)));
             urls.push((t.to_string(), format!("{}/catalog/{}/imdbRating.json", CINEMETA_BASE, t)));
         }
+        if !year.is_empty() && search.is_empty() {
+            let parsed_years: Vec<u32> = if let Some((a, b)) = year.split_once('-') {
+                match (a.trim().parse::<u32>(), b.trim().parse::<u32>()) {
+                    (Ok(min_y), Ok(max_y)) if min_y <= max_y && (max_y - min_y) <= 4 => {
+                        (min_y..=max_y).rev().collect()
+                    }
+                    _ => vec![],
+                }
+            } else if let Ok(exact_y) = year.trim().parse::<u32>() {
+                if (1900..=2100).contains(&exact_y) {
+                    vec![exact_y]
+                } else {
+                    vec![]
+                }
+            } else {
+                vec![]
+            };
+            for y in parsed_years {
+                urls.push((
+                    t.to_string(),
+                    format!("{}/catalog/{}/year/genre={}.json", CINEMETA_BASE, t, y),
+                ));
+            }
+        }
         if !director.is_empty() && search.is_empty() {
             urls.push((
                 t.to_string(),

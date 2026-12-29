@@ -579,6 +579,27 @@ function bindFilterToggle(btnEl, barEl) {
   });
 }
 
+// Dynamically keep current year (e.g. 2026) up-to-date in year filter presets & placeholders
+(function populateDynamicYearFilters() {
+  const nowYear = new Date().getFullYear();
+  if (els.categoryYearPreset) {
+    els.categoryYearPreset.innerHTML = `
+      <option value="">Año: Todos</option>
+      <option value="${nowYear}">${nowYear} (Actual)</option>
+      <option value="${nowYear - 1}">${nowYear - 1}</option>
+      <option value="${nowYear - 2}">${nowYear - 2}</option>
+      <option value="2020-${nowYear}">2020 – ${nowYear}</option>
+      <option value="2010-2019">2010s</option>
+      <option value="2000-2009">2000s</option>
+      <option value="1990-1999">90s</option>
+      <option value="1900-1989">Clásicos (&lt;1990)</option>
+    `;
+  }
+  if (els.filterYear) els.filterYear.placeholder = `Año (${nowYear} o 2018-${nowYear})`;
+  if (els.categoryYearInput) els.categoryYearInput.placeholder = `Año exacto (ej. ${nowYear} o 2018-${nowYear})`;
+  if (els.libYearInput) els.libYearInput.placeholder = `Año (ej. ${nowYear} o 2018-${nowYear})`;
+})();
+
 bindFilterToggle(els.toggleFiltersBtn, els.catalogFilterForm);
 bindFilterToggle(els.categoryFiltersToggleBtn, els.categoryFilterBar);
 bindFilterToggle(els.libraryFiltersToggleBtn, els.libraryFilterBar);
@@ -1528,11 +1549,19 @@ async function loadCategoryItems({ reset = false } = {}) {
       batch = data.metas || [];
       cat.hasMore = false;
     } else {
+      const exactYearStr = (cat.yearCustom || cat.yearPreset || '').trim();
+      const useCinemetaYearCatalog = /^\d{4}$/.test(exactYearStr) && !cat.genre;
       const params = new URLSearchParams();
-      if (cat.genre) params.set('genre', cat.genre);
+      let endpointCatalog = cat.catalogId;
+      if (useCinemetaYearCatalog) {
+        endpointCatalog = 'year';
+        params.set('genre', exactYearStr);
+      } else if (cat.genre) {
+        params.set('genre', cat.genre);
+      }
       if (cat.skip > 0) params.set('skip', String(cat.skip));
       const qs = params.toString() ? `?${params.toString()}` : '';
-      const res = await fetch(`/api/catalog/${cat.type}/${cat.catalogId}${qs}`);
+      const res = await fetch(`/api/catalog/${cat.type}/${endpointCatalog}${qs}`);
       if (!res.ok) throw new Error('Error cargando categoría');
       const data = await res.json();
       batch = (data.metas || []).map((m) => ({ ...m, type: cat.type }));
@@ -1594,6 +1623,10 @@ els.categoryGenreSelect?.addEventListener('change', () => {
 async function applyCategoryLocalFilterChange() {
   const cat = state.activeCategory;
   if (!cat) return;
+  const prevExactYear = /^\d{4}$/.test((cat.yearCustom || cat.yearPreset || '').trim())
+    ? (cat.yearCustom || cat.yearPreset || '').trim()
+    : '';
+
   cat.yearPreset = els.categoryYearPreset?.value || '';
   cat.yearCustom = els.categoryYearInput?.value || '';
   cat.sort = els.categorySortSelect?.value || 'popular';
@@ -1601,6 +1634,16 @@ async function applyCategoryLocalFilterChange() {
   cat.country = els.categoryCountrySelect?.value || '';
   cat.person = els.categoryPersonInput?.value || '';
   cat.hideWatched = Boolean(els.categoryHideWatchedCb?.checked);
+
+  const nextExactYear = /^\d{4}$/.test((cat.yearCustom || cat.yearPreset || '').trim())
+    ? (cat.yearCustom || cat.yearPreset || '').trim()
+    : '';
+
+  // When switching to/from an exact 4-digit year (e.g. 2026) on Cinemeta, fetch the dedicated year catalog directly!
+  if (cat.source === 'cinemeta' && !cat.genre && prevExactYear !== nextExactYear) {
+    await loadCategoryItems({ reset: true });
+    return;
+  }
 
   renderCategoryGrid();
 
@@ -1635,7 +1678,7 @@ els.categoryHideWatchedCb?.addEventListener('change', applyCategoryLocalFilterCh
 els.categoryResetFiltersBtn?.addEventListener('click', () => {
   const cat = state.activeCategory;
   if (!cat) return;
-  const genreChanged = Boolean(cat.genre);
+  const needsReload = Boolean(cat.genre) || /^\d{4}$/.test((cat.yearCustom || cat.yearPreset || '').trim());
   cat.genre = '';
   cat.yearPreset = '';
   cat.yearCustom = '';
@@ -1654,7 +1697,7 @@ els.categoryResetFiltersBtn?.addEventListener('click', () => {
   els.categoryPersonInput.value = '';
   els.categoryHideWatchedCb.checked = false;
 
-  if (genreChanged) {
+  if (needsReload && cat.source === 'cinemeta') {
     loadCategoryItems({ reset: true });
   } else {
     renderCategoryGrid();
