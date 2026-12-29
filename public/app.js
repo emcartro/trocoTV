@@ -2829,14 +2829,20 @@ function getConnectionBudgetInfo() {
 }
 
 function parseStreamQuality(stream) {
-  const text = `${stream?.name || ''} ${stream?.title || ''} ${stream?.description || ''}`;
-  const isCam = /\b(cam|hdcam|ts|hdts|telesync|telecine|scr|dvdscr|r5|workprint)\b/i.test(text);
-  const is4k = /\b(2160p|4k|uhd)\b/i.test(text);
-  const is1080 = /\b1080p?\b/i.test(text);
-  const is720 = /\b720p?\b/i.test(text);
-  const isSd = /\b(480p|360p|sd|dvdrip|xvid)\b/i.test(text);
+  const text = `${stream?.name || ''} ${stream?.title || ''} ${stream?.description || ''} ${stream?.behaviorHints?.filename || ''}`;
+  const isCam = /\b(cam|hdcam|hdts|telesync|telecine|dvdscr|r5|workprint)\b/i.test(text);
+  const raw4k = /\b(2160p|4k|uhd)\b/i.test(text);
+  const raw1080 = /\b(1080p?|fhd|full[\s._-]?hd)\b/i.test(text);
+  const raw720 = /\b720p?\b/i.test(text);
+  const rawSd = /\b(480p|360p|dvdrip|xvid)\b/i.test(text);
   const is3d = /\b(3d|sbs|hsbs|hou)\b/i.test(text);
   const isHdr = /\b(hdr|hdr10|hdr10\+|dolby[\s._-]?vision|dv)\b/i.test(text);
+
+  // Mutually exclusive resolution buckets (highest quality wins)
+  const is4k = !isCam && raw4k;
+  const is1080 = !isCam && !is4k && raw1080;
+  const is720 = !isCam && !is4k && !is1080 && raw720;
+  const isSd = !isCam && !is4k && !is1080 && !is720 && rawSd;
 
   let label = '';
   let rank = 1;

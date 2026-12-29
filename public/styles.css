@@ -3000,36 +3000,126 @@ body {
     justify-content: flex-end;
   }
 
+  .streams-panel {
+    padding: 12px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .streams-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .connection-bar {
+    padding: 10px;
+  }
+
   .connection-controls-strip {
     gap: 6px;
   }
 
-  .connection-controls-strip .select-input {
-    flex: 1 1 46%;
-    min-width: 120px;
+  .connection-controls-strip .conn-badge {
+    flex: 1 1 100%;
+    text-align: center;
   }
 
-  .streams-table td,
-  .streams-table thead th {
-    padding: 7px 8px;
+  .connection-controls-strip .select-input {
+    flex: 1 1 calc(50% - 4px);
+    min-width: 0;
+    width: 100%;
     font-size: 0.78rem;
   }
 
-  .streams-table .col-fit,
-  .streams-table .col-seeds {
+  .view-mode-toggle {
+    margin-left: 0;
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .streams-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .streams-table-wrap {
+    overflow-x: visible;
+  }
+
+  .streams-table,
+  .streams-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .streams-table thead {
     display: none;
   }
 
+  .streams-table tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    padding: 10px;
+  }
+
+  .streams-table td {
+    padding: 0;
+    font-size: 0.78rem;
+  }
+
+  .streams-table .col-qual {
+    order: 1;
+    width: auto;
+  }
+
+  .streams-table .col-size {
+    order: 2;
+  }
+
+  .streams-table .col-seeds {
+    display: block;
+    order: 3;
+  }
+
+  .streams-table .col-fit,
+  .streams-panel .stream-row-sub,
+  .streams-panel .stream-addon-tag,
+  .streams-panel .fit-badge,
+  .streams-panel .lang-badge {
+    display: none;
+  }
+
+  .streams-table .col-action {
+    order: 5;
+    margin-left: auto;
+    width: auto;
+  }
+
   .streams-table .col-name {
+    order: 6;
+    flex: 1 1 100%;
+    width: 100%;
     min-width: 0;
     max-width: none;
+    padding-top: 2px;
   }
 
   .stream-row-title {
     white-space: normal;
+    overflow-wrap: anywhere;
     word-break: break-word;
     max-width: none;
-    font-size: 0.8rem;
+    font-size: 0.82rem;
+    line-height: 1.35;
+  }
+
+  .manual-stream-box .inline-form {
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .modal-card {
