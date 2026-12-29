@@ -22,6 +22,10 @@ pub struct OpenSubSearchQuery {
     pub season: Option<u32>,
     pub episode: Option<u32>,
     pub lang: Option<String>,
+    #[serde(rename = "subdlKey")]
+    pub subdl_key: Option<String>,
+    #[serde(rename = "addonUrls")]
+    pub addon_urls: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -481,81 +485,184 @@ pub async fn search_opensubtitles(Query(q): Query<OpenSubSearchQuery>) -> impl I
     );
 
     let lang_filter = q.lang.unwrap_or_default().trim().to_ascii_lowercase();
+    let subdl_key = q
+        .subdl_key
+        .clone()
+        .filter(|k| !k.trim().is_empty())
+        .or_else(|| std::env::var("SUBDL_API_KEY").ok().filter(|k| !k.trim().is_empty()));
 
-    match client.get(&target).send().await {
-        Ok(resp) if resp.status().is_success() => match resp.json::<Value>().await {
-            Ok(data) => {
+    let mut all_subs: Vec<Value> = Vec::new();
+
+    // 1. OpenSubtitles v3 (always free, no key required)
+    if let Ok(resp) = client.get(&target).send().await {
+        if resp.status().is_success() {
+            if let Ok(data) = resp.json::<Value>().await {
                 let raw_subs = data
                     .get("subtitles")
                     .and_then(|s| s.as_array())
                     .cloned()
                     .unwrap_or_default();
-
-                let mut mapped: Vec<Value> = raw_subs
-                    .into_iter()
-                    .filter_map(|s| {
-                        let url = s.get("url").and_then(|v| v.as_str())?.to_string();
-                        let lang = s.get("lang").and_then(|v| v.as_str()).unwrap_or("und").to_ascii_lowercase();
-                        if !lang_filter.is_empty() && lang != lang_filter {
-                            return None;
-                        }
-                        let filename = s
-                            .get("subtitleFileName")
-                            .or_else(|| s.get("movieReleaseName"))
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("Subtítulo OpenSubtitles")
-                            .to_string();
-                        let release = s
-                            .get("movieReleaseName")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("")
-                            .to_string();
-                        let id = s.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                        Some(json!({
-                            "id": id,
-                            "lang": lang,
-                            "filename": filename,
-                            "release": release,
-                            "url": url
-                        }))
-                    })
-                    .collect();
-
-                // Prioritize Spanish, then English, then others
-                mapped.sort_by_key(|s| {
-                    match s.get("lang").and_then(|v| v.as_str()).unwrap_or("") {
-                        "spa" | "es" => 0,
-                        "eng" | "en" => 1,
-                        _ => 2,
+                for s in raw_subs {
+                    let Some(url) = s.get("url").and_then(|v| v.as_str()) else { continue };
+                    let lang = s.get("lang").and_then(|v| v.as_str()).unwrap_or("und").to_ascii_lowercase();
+                    if !lang_filter.is_empty() && lang != lang_filter {
+                        continue;
                     }
-                });
-
-                let limited: Vec<Value> = mapped.into_iter().take(40).collect();
-                Json(json!({
-                    "imdbId": full_id,
-                    "type": media_type,
-                    "subtitles": limited
-                }))
-                .into_response()
+                    let filename = s
+                        .get("subtitleFileName")
+                        .or_else(|| s.get("movieReleaseName"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("Subtítulo OpenSubtitles")
+                        .to_string();
+                    let release = s.get("movieReleaseName").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                    let id = s.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                    all_subs.push(json!({
+                        "id": id,
+                        "source": "OpenSubtitles",
+                        "lang": lang,
+                        "filename": filename,
+                        "release": release,
+                        "url": url
+                    }));
+                }
             }
-            Err(e) => (StatusCode::BAD_GATEWAY, Json(json!({ "error": e.to_string() }))).into_response(),
-        },
-        _ => Json(json!({ "imdbId": full_id, "type": media_type, "subtitles": [] })).into_response(),
+        }
     }
+
+    // 2. SubDL official API v1 (if SUBDL_API_KEY env or user key is set)
+    if let Some(api_key) = subdl_key {
+        let base_imdb = imdb_id.split(':').next().unwrap_or(&imdb_id);
+        let subdl_lang = match lang_filter.as_str() {
+            "spa" | "es" => "ES",
+            "eng" | "en" => "EN",
+            _ => "ES,EN",
+        };
+        let mut subdl_url = format!(
+            "https://api.subdl.com/api/v1/subtitles?api_key={}&imdb_id={}&languages={}",
+            urlencoding::encode(api_key.trim()),
+            urlencoding::encode(base_imdb),
+            subdl_lang
+        );
+        if media_type == "series" {
+            if let Some(s) = q.season {
+                subdl_url.push_str(&format!("&season_number={}", s));
+            }
+            if let Some(e) = q.episode {
+                subdl_url.push_str(&format!("&episode_number={}", e));
+            }
+        }
+        if let Ok(resp) = client.get(&subdl_url).send().await {
+            if resp.status().is_success() {
+                if let Ok(data) = resp.json::<Value>().await {
+                    if let Some(arr) = data.get("subtitles").and_then(|v| v.as_array()) {
+                        for s in arr.iter().take(20) {
+                            let Some(dl_path) = s.get("url").and_then(|v| v.as_str()) else { continue };
+                            let full_dl = if dl_path.starts_with("http") {
+                                dl_path.to_string()
+                            } else {
+                                format!("https://dl.subdl.com{}", dl_path)
+                            };
+                            let lang = s.get("lang").and_then(|v| v.as_str()).unwrap_or("es").to_ascii_lowercase();
+                            let release = s.get("release_name").and_then(|v| v.as_str()).unwrap_or("SubDL").to_string();
+                            all_subs.push(json!({
+                                "id": dl_path,
+                                "source": "SubDL",
+                                "lang": lang,
+                                "filename": release,
+                                "release": s.get("author").and_then(|v| v.as_str()).unwrap_or("SubDL"),
+                                "url": full_dl
+                            }));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Any user-installed Stremio subtitle add-ons passed via addonUrls (comma-separated base URLs)
+    if let Some(urls_csv) = q.addon_urls.as_deref() {
+        for raw_base in urls_csv.split(',').take(5) {
+            let Some(base) = normalize_addon_base_url(raw_base) else { continue };
+            let addon_target = format!("{}/subtitles/{}/{}.json", base, media_type, urlencoding::encode(&full_id));
+            if let Ok(resp) = client.get(&addon_target).send().await {
+                if resp.status().is_success() {
+                    if let Ok(data) = resp.json::<Value>().await {
+                        if let Some(arr) = data.get("subtitles").and_then(|v| v.as_array()) {
+                            for s in arr.iter().take(15) {
+                                let Some(u) = s.get("url").and_then(|v| v.as_str()) else { continue };
+                                let lang = s.get("lang").and_then(|v| v.as_str()).unwrap_or("und").to_ascii_lowercase();
+                                if !lang_filter.is_empty() && lang != lang_filter {
+                                    continue;
+                                }
+                                let fname = s
+                                    .get("subtitleFileName")
+                                    .or_else(|| s.get("id"))
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("Subtítulo Add-on")
+                                    .to_string();
+                                all_subs.push(json!({
+                                    "id": u,
+                                    "source": "Add-on",
+                                    "lang": lang,
+                                    "filename": fname,
+                                    "release": base,
+                                    "url": u
+                                }));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Prioritize Spanish, then English, then others
+    all_subs.sort_by_key(|s| {
+        match s.get("lang").and_then(|v| v.as_str()).unwrap_or("") {
+            "spa" | "es" | "spanish" => 0,
+            "eng" | "en" | "english" => 1,
+            _ => 2,
+        }
+    });
+
+    let limited: Vec<Value> = all_subs.into_iter().take(50).collect();
+    Json(json!({
+        "imdbId": full_id,
+        "type": media_type,
+        "subtitles": limited
+    }))
+    .into_response()
 }
 
 pub async fn fetch_opensubtitle_vtt(Query(q): Query<OpenSubFetchQuery>) -> impl IntoResponse {
     let raw_url = q.url.unwrap_or_default().trim().to_string();
-    let allowed = raw_url.starts_with("https://")
-        && (raw_url.contains("strem.io/") || raw_url.contains("opensubtitles.org/"));
+    let allowed = raw_url.starts_with("https://") || raw_url.starts_with("http://");
     if !allowed {
-        return (StatusCode::BAD_REQUEST, "URL de subtítulo no permitida").into_response();
+        return (StatusCode::BAD_REQUEST, "URL de subtítulo inválida").into_response();
     }
 
     match http_client().get(&raw_url).send().await {
         Ok(resp) if resp.status().is_success() => match resp.bytes().await {
             Ok(bytes) => {
-                let raw = String::from_utf8_lossy(&bytes).replace('\u{feff}', "").replace("\r\n", "\n");
+                // If response is a ZIP archive (e.g. SubDL), extract first .srt/.vtt entry using unzip via std/zip or plain text
+                let raw_text = if bytes.len() >= 4 && &bytes[0..2] == b"PK" {
+                    // Extract first .srt/.vtt from zip using python3/unzip if available, fallback error
+                    let tmp_zip = std::env::temp_dir().join(format!("sub_{}.zip", std::process::id()));
+                    let _ = tokio::fs::write(&tmp_zip, &bytes).await;
+                    let out = tokio::process::Command::new("sh")
+                        .args(["-c", &format!("unzip -p '{}' '*.srt' '*.vtt' 2>/dev/null || true", tmp_zip.display())])
+                        .output()
+                        .await;
+                    let _ = tokio::fs::remove_file(&tmp_zip).await;
+                    match out {
+                        Ok(o) if !o.stdout.is_empty() => String::from_utf8_lossy(&o.stdout).to_string(),
+                        _ => return (StatusCode::BAD_GATEWAY, "No se pudo extraer .srt del ZIP de SubDL").into_response(),
+                    }
+                } else {
+                    String::from_utf8_lossy(&bytes).to_string()
+                };
+
+                let raw = raw_text.replace('\u{feff}', "").replace("\r\n", "\n");
                 let vtt = if raw.trim_start().starts_with("WEBVTT") {
                     raw
                 } else {

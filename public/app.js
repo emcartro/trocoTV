@@ -7,6 +7,7 @@ const STORAGE_KEYS = {
   PRIORITY_LANG: 'localWebtorPriorityLang',
   EXCLUDED_QUALS: 'localWebtorExcludedQuals',
   LANG_PREFS: 'trocoTvLangPrefs',
+  SUBDL_KEY: 'trocoTvSubdlApiKey',
   FAVORITES: 'localWebtorFavorites',
   WATCHLIST: 'localWebtorWatchlist',
   WATCHED: 'localWebtorWatched'
@@ -73,6 +74,7 @@ const state = {
   controlsHideTimer: null,
   lastHistorySaveAt: 0,
   // Subtitles
+  subtitlesEnabled: false,
   activeSubChoice: '',
   subtitleOffsetSec: 0,
   activeRawCues: [],
@@ -185,6 +187,8 @@ const els = {
   audioLangAllBtn: document.getElementById('audioLangAllBtn'),
   subLangAllBtn: document.getElementById('subLangAllBtn'),
   includeUnknownLangCb: document.getElementById('includeUnknownLangCb'),
+  subdlApiKeyInput: document.getElementById('subdlApiKeyInput'),
+  saveSubdlKeyBtn: document.getElementById('saveSubdlKeyBtn'),
   // Player
   metadataLoading: document.getElementById('metadataLoading'),
   loadingHashText: document.getElementById('loadingHashText'),
@@ -224,6 +228,9 @@ const els = {
   openSubModalBtn: document.getElementById('openSubModalBtn'),
   openSubModal: document.getElementById('openSubModal'),
   closeOpenSubModalBtn: document.getElementById('closeOpenSubModalBtn'),
+  subMasterOffBtn: document.getElementById('subMasterOffBtn'),
+  subMasterOnBtn: document.getElementById('subMasterOnBtn'),
+  subOptionsBody: document.getElementById('subOptionsBody'),
   openSubSearchForm: document.getElementById('openSubSearchForm'),
   openSubQueryInput: document.getElementById('openSubQueryInput'),
   openSubSeasonInput: document.getElementById('openSubSeasonInput'),
@@ -2240,6 +2247,7 @@ function stopMedia() {
   state.activeSubChoice = '';
   state.subtitleOffsetSec = 0;
   if (els.subOffsetResetBtn) els.subOffsetResetBtn.textContent = '0.0s';
+  setSubtitlesEnabled(false);
   els.bigPlayBtn?.classList.add('hidden');
 
   els.videoPlayer.pause();
@@ -2823,7 +2831,10 @@ function applySubtitleSize(sizeClass) {
 }
 
 els.subtitleSizeSelect.addEventListener('change', (e) => applySubtitleSize(e.target.value));
-els.subtitleSelect.addEventListener('change', (e) => activateSubtitleChoice(e.target.value));
+els.subtitleSelect.addEventListener('change', (e) => {
+  if (e.target.value) setSubtitlesEnabled(true);
+  activateSubtitleChoice(e.target.value);
+});
 
 els.subOffsetMinusBtn.addEventListener('click', () => setSubtitleOffset(state.subtitleOffsetSec - 0.5));
 els.subOffsetPlusBtn.addEventListener('click', () => setSubtitleOffset(state.subtitleOffsetSec + 0.5));
@@ -2840,6 +2851,47 @@ function guessQueryFromFilename(rawName) {
   clean = clean.replace(/\b(19\d{2}|20\d{2})\b.*/, '').trim();
   return { query: clean, season: ep?.season || null, episode: ep?.episode || null };
 }
+
+function setSubtitlesEnabled(enabled) {
+  state.subtitlesEnabled = Boolean(enabled);
+  els.subOptionsBody?.classList.toggle('hidden', !state.subtitlesEnabled);
+  els.subMasterOnBtn?.classList.toggle('btn-primary', state.subtitlesEnabled);
+  els.subMasterOnBtn?.classList.toggle('btn-secondary', !state.subtitlesEnabled);
+  els.subMasterOffBtn?.classList.toggle('btn-primary', !state.subtitlesEnabled);
+  els.subMasterOffBtn?.classList.toggle('btn-secondary', state.subtitlesEnabled);
+
+  if (els.openSubModalBtn) {
+    els.openSubModalBtn.textContent = state.subtitlesEnabled ? '💬 Subtítulos: On' : '💬 Subtítulos: Off';
+    els.openSubModalBtn.classList.toggle('primary-play', state.subtitlesEnabled);
+  }
+
+  if (!state.subtitlesEnabled) {
+    state.activeSubChoice = '';
+    if (els.subtitleSelect) els.subtitleSelect.value = '';
+    clearActiveSubtitles();
+  }
+}
+
+els.subMasterOffBtn?.addEventListener('click', () => {
+  setSubtitlesEnabled(false);
+  showToast('Subtítulos desactivados');
+});
+
+els.subMasterOnBtn?.addEventListener('click', () => {
+  setSubtitlesEnabled(true);
+  if (els.openSubQueryInput.value.trim() && els.openSubResultsList.children.length === 0) {
+    runOpenSubtitlesSearch();
+  }
+});
+
+els.saveSubdlKeyBtn?.addEventListener('click', () => {
+  const key = (els.subdlApiKeyInput?.value || '').trim();
+  try {
+    if (key) localStorage.setItem(STORAGE_KEYS.SUBDL_KEY, key);
+    else localStorage.removeItem(STORAGE_KEYS.SUBDL_KEY);
+  } catch { /* ignore */ }
+  showToast(key ? '✅ SubDL API Key guardada' : 'SubDL API Key eliminada');
+});
 
 async function runOpenSubtitlesSearch() {
   const query = els.openSubQueryInput.value.trim();
@@ -2862,6 +2914,19 @@ async function runOpenSubtitlesSearch() {
   }
   if (lang) qs.set('lang', lang);
 
+  // Pass optional SubDL API key and any installed Stremio subtitle add-ons
+  try {
+    const subdlKey = localStorage.getItem(STORAGE_KEYS.SUBDL_KEY) || '';
+    if (subdlKey) qs.set('subdlKey', subdlKey);
+  } catch { /* ignore */ }
+
+  const subAddonUrls = (state.addons || [])
+    .filter((a) => (a.manifest?.resources || []).some((r) => (typeof r === 'string' ? r === 'subtitles' : r?.name === 'subtitles')))
+    .map((a) => a.baseUrl);
+  if (subAddonUrls.length > 0) {
+    qs.set('addonUrls', subAddonUrls.join(','));
+  }
+
   els.openSubResultsList.innerHTML = '<div class="row-loading"><div class="spinner"></div></div>';
 
   try {
@@ -2873,33 +2938,35 @@ async function runOpenSubtitlesSearch() {
     els.openSubResultsList.innerHTML = '';
 
     if (subs.length === 0) {
-      els.openSubResultsList.innerHTML = '<div class="streams-empty">No se encontraron subtítulos en OpenSubtitles con esa búsqueda. Prueba cambiando el título o idioma.</div>';
+      els.openSubResultsList.innerHTML = '<div class="streams-empty">No se encontraron subtítulos con esa búsqueda. Prueba cambiando el título o idioma.</div>';
       return;
     }
 
     for (const s of subs) {
       const card = document.createElement('div');
       card.className = 'tv-device-card';
+      const srcTag = s.source || 'OpenSubtitles';
       card.innerHTML = `
         <div style="min-width:0;flex:1">
           <div class="tv-device-name">🌐 [${(s.lang || 'UND').toUpperCase()}] ${s.filename}</div>
-          <div class="tv-device-sub">${s.release || 'OpenSubtitles'}</div>
+          <div class="tv-device-sub"><span class="stream-addon-tag">${srcTag}</span> ${s.release || ''}</div>
         </div>
         <button type="button" class="btn btn-primary btn-xs">Usar</button>
       `;
       card.addEventListener('click', () => {
+        setSubtitlesEnabled(true);
         const val = `opensub:${s.url}`;
-        let grp = els.subtitleSelect.querySelector('optgroup[label="OpenSubtitles"]');
+        let grp = els.subtitleSelect.querySelector('optgroup[label="Subtítulos Online"]');
         if (!grp) {
           grp = document.createElement('optgroup');
-          grp.label = 'OpenSubtitles';
+          grp.label = 'Subtítulos Online';
           els.subtitleSelect.appendChild(grp);
         }
         let opt = Array.from(grp.children).find((o) => o.value === val);
         if (!opt) {
           opt = document.createElement('option');
           opt.value = val;
-          opt.textContent = `🌐 [${(s.lang || '').toUpperCase()}] ${s.filename.slice(0, 38)}`;
+          opt.textContent = `🌐 [${srcTag}] ${s.filename.slice(0, 36)}`;
           grp.appendChild(opt);
         }
         els.subtitleSelect.value = val;
@@ -2934,7 +3001,8 @@ function openOpenSubModal() {
     els.openSubEpisodeInput.value = guessed.episode ? String(guessed.episode) : '';
   }
 
-  if (els.openSubQueryInput.value.trim()) {
+  setSubtitlesEnabled(state.subtitlesEnabled);
+  if (state.subtitlesEnabled && els.openSubQueryInput.value.trim()) {
     runOpenSubtitlesSearch();
   }
 }
@@ -3361,9 +3429,11 @@ async function init() {
     els.connectionProfileSelect.value = localStorage.getItem(STORAGE_KEYS.CONN_PROFILE) || 'auto';
     els.streamSortSelect.value = localStorage.getItem(STORAGE_KEYS.STREAM_SORT) || 'recommended';
     els.priorityLangSelect.value = localStorage.getItem(STORAGE_KEYS.PRIORITY_LANG) || '';
+    if (els.subdlApiKeyInput) els.subdlApiKeyInput.value = localStorage.getItem(STORAGE_KEYS.SUBDL_KEY) || '';
   } catch {
     applySubtitleSize('sub-md');
   }
+  setSubtitlesEnabled(false);
   getConnectionBudgetInfo();
 
   await refreshActiveTorrents();

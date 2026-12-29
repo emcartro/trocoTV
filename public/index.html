@@ -432,6 +432,19 @@
           </div>
 
           <div class="settings-card">
+            <div class="settings-card-header">
+              <div>
+                <h3>🌐 API Key de SubDL (Opcional)</h3>
+                <p class="muted small">OpenSubtitles funciona sin clave. Si agregas una API Key gratuita de <code>subdl.com</code>, también buscaremos en SubDL al mismo tiempo.</p>
+              </div>
+            </div>
+            <div class="inline-form">
+              <input type="text" id="subdlApiKeyInput" placeholder="Pega tu SubDL API Key (opcional)..." autocomplete="off" />
+              <button type="button" id="saveSubdlKeyBtn" class="btn btn-primary btn-sm">Guardar</button>
+            </div>
+          </div>
+
+          <div class="settings-card">
             <label class="lang-chip" style="border:none;background:transparent;padding:0">
               <input type="checkbox" id="includeUnknownLangCb" checked />
               <span>Mostrar también pistas sin etiqueta de idioma (<code>und</code>) cuando un archivo no especifique idioma</span>
@@ -505,27 +518,7 @@
                     </div>
 
                     <div id="subtitleControls" class="controls-group">
-                      <select id="subtitleSelect" class="overlay-select" title="Subtítulos">
-                        <option value="">💬 Subtítulos: Off</option>
-                      </select>
-                      <select id="subtitleSizeSelect" class="overlay-select" title="Tamaño de subtítulos">
-                        <option value="sub-sm">A Pequeño</option>
-                        <option value="sub-md" selected>A Normal</option>
-                        <option value="sub-lg">A Grande</option>
-                        <option value="sub-xl">A Muy grande</option>
-                        <option value="sub-xxl">A Gigante</option>
-                      </select>
-                      <div class="sub-sync-group" title="Sincronización de subtítulos (Teclas G / H)">
-                        <button type="button" id="subOffsetMinusBtn" class="overlay-btn sub-sync-btn" title="Adelantar subtítulos -0.5s (Tecla G)">-0.5s</button>
-                        <button type="button" id="subOffsetResetBtn" class="overlay-btn sub-sync-val" title="Restablecer sincronización a 0.0s">0.0s</button>
-                        <button type="button" id="subOffsetPlusBtn" class="overlay-btn sub-sync-btn" title="Atrasar subtítulos +0.5s (Tecla H)">+0.5s</button>
-                        <button type="button" id="subAutoSyncBtn" class="overlay-btn sub-sync-btn" title="Intentar sincronización automática con el inicio del audio">✨ Auto</button>
-                      </div>
-                      <button type="button" id="openSubModalBtn" class="overlay-btn sub-sync-btn" title="Buscar subtítulos online en OpenSubtitles">🌐 OpenSub</button>
-                      <label class="overlay-btn" title="Cargar archivo .srt o .vtt local">
-                        +SRT
-                        <input type="file" id="localSubInput" accept=".srt,.vtt" hidden />
-                      </label>
+                      <button type="button" id="openSubModalBtn" class="overlay-btn" title="Abrir panel de subtítulos">💬 Subtítulos: Off</button>
                     </div>
 
                     <select id="speedSelect" class="overlay-select" title="Velocidad">
@@ -631,30 +624,75 @@
     </div>
   </div>
 
-  <!-- Modal: Buscar subtítulos en OpenSubtitles -->
+  <!-- Modal único de Subtítulos (ON/OFF + Pistas + Tamaño + Sync + Multi-fuente Online) -->
   <div id="openSubModal" class="modal-backdrop hidden">
-    <div class="modal-card">
+    <div class="modal-card" style="max-width:580px">
       <div class="modal-header">
         <div>
-          <h3>🌐 Buscar en OpenSubtitles</h3>
-          <div class="muted small">Descarga y carga subtítulos al instante (compatible con ajuste G/H y tamaño).</div>
+          <h3>💬 Subtítulos</h3>
+          <div class="muted small">Actívalos para elegir pista, tamaño, sincronización o buscar en OpenSubtitles / SubDL / Add-ons.</div>
         </div>
         <button type="button" id="closeOpenSubModalBtn" class="icon-btn">✕</button>
       </div>
 
-      <form id="openSubSearchForm" class="inline-form" style="flex-wrap:wrap">
-        <input type="text" id="openSubQueryInput" placeholder="Título o IMDb ID (ej. The Matrix o tt0133093)" style="flex:2;min-width:180px" autocomplete="off" />
-        <input type="number" id="openSubSeasonInput" placeholder="Temp" min="1" style="width:66px;padding:7px 8px;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;font-size:0.82rem" />
-        <input type="number" id="openSubEpisodeInput" placeholder="Ep" min="1" style="width:66px;padding:7px 8px;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;font-size:0.82rem" />
-        <select id="openSubLangSelect" class="select-input select-xs">
-          <option value="spa" selected>🇪🇸 Español</option>
-          <option value="eng">🇬🇧 Inglés</option>
-          <option value="">🌐 Todos</option>
-        </select>
-        <button type="submit" class="btn btn-primary btn-sm">Buscar</button>
-      </form>
+      <!-- Interruptor maestro ON / OFF -->
+      <div class="downloads-dir-bar" style="margin-bottom:0">
+        <span class="small"><strong>Estado de subtítulos</strong></span>
+        <div style="display:flex;gap:6px">
+          <button type="button" id="subMasterOffBtn" class="btn btn-secondary btn-xs">Off</button>
+          <button type="button" id="subMasterOnBtn" class="btn btn-primary btn-xs">On</button>
+        </div>
+      </div>
 
-      <div id="openSubResultsList" class="cast-devices-list" style="max-height:320px"></div>
+      <!-- Opciones visibles SOLO cuando Subtítulos = ON -->
+      <div id="subOptionsBody" class="hidden" style="display:flex;flex-direction:column;gap:12px">
+        <!-- Pistas embebidas / del torrent / archivo local -->
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <select id="subtitleSelect" class="select-input select-xs" style="flex:1;min-width:200px" title="Pista de subtítulos">
+            <option value="">Seleccionar pista del video...</option>
+          </select>
+          <label class="btn btn-secondary btn-xs" style="cursor:pointer" title="Cargar archivo .srt o .vtt local">
+            📁 +SRT/VTT local
+            <input type="file" id="localSubInput" accept=".srt,.vtt" hidden />
+          </label>
+        </div>
+
+        <!-- Tamaño y Sincronización -->
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:8px 10px">
+          <select id="subtitleSizeSelect" class="select-input select-xs" title="Tamaño de subtítulos">
+            <option value="sub-sm">Tamaño: Pequeño</option>
+            <option value="sub-md" selected>Tamaño: Normal</option>
+            <option value="sub-lg">Tamaño: Grande</option>
+            <option value="sub-xl">Tamaño: Muy grande</option>
+            <option value="sub-xxl">Tamaño: Gigante</option>
+          </select>
+
+          <div class="sub-sync-group" title="Sincronización de subtítulos (Teclas G / H)">
+            <span class="muted" style="font-size:0.74rem;margin-right:4px">Sync:</span>
+            <button type="button" id="subOffsetMinusBtn" class="overlay-btn sub-sync-btn" title="Adelantar -0.5s (G)">-0.5s</button>
+            <button type="button" id="subOffsetResetBtn" class="overlay-btn sub-sync-val" title="Restablecer a 0.0s">0.0s</button>
+            <button type="button" id="subOffsetPlusBtn" class="overlay-btn sub-sync-btn" title="Atrasar +0.5s (H)">+0.5s</button>
+            <button type="button" id="subAutoSyncBtn" class="overlay-btn sub-sync-btn" title="Sincronización automática">✨ Auto</button>
+          </div>
+        </div>
+
+        <!-- Búsqueda online multi-fuente (OpenSubtitles + SubDL + Add-ons) -->
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div class="muted small"><strong>Buscar online</strong> (OpenSubtitles + SubDL + Add-ons):</div>
+          <form id="openSubSearchForm" class="inline-form" style="flex-wrap:wrap">
+            <input type="text" id="openSubQueryInput" placeholder="Título o IMDb ID (ej. Harry Potter o tt0241527)" style="flex:2;min-width:170px" autocomplete="off" />
+            <input type="number" id="openSubSeasonInput" placeholder="Temp" min="1" style="width:62px;padding:7px 8px;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;font-size:0.82rem" />
+            <input type="number" id="openSubEpisodeInput" placeholder="Ep" min="1" style="width:62px;padding:7px 8px;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;font-size:0.82rem" />
+            <select id="openSubLangSelect" class="select-input select-xs">
+              <option value="spa" selected>🇪🇸 Español</option>
+              <option value="eng">🇬🇧 Inglés</option>
+              <option value="">🌐 Todos</option>
+            </select>
+            <button type="submit" class="btn btn-primary btn-sm">Buscar</button>
+          </form>
+          <div id="openSubResultsList" class="cast-devices-list" style="max-height:240px"></div>
+        </div>
+      </div>
     </div>
   </div>
 
