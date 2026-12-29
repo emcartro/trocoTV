@@ -1331,15 +1331,30 @@ async function fetchCatalogRow(type, catalogId, targetEl, { feedHero = false } =
 function createArchivePosterCard(m) {
   const card = document.createElement('div');
   card.className = 'poster-card';
+  const year = m.releaseInfo || m.year || 'Dominio público';
+  const countryShort = m.country ? String(m.country).split(',')[0].trim() : '';
+  const subline = [year, countryShort].filter(Boolean).join(' • ');
+  const rating = m.imdbRating ? `★ ${m.imdbRating}` : '▶ Gratis';
+
+  const isFav = isInList(STORAGE_KEYS.FAVORITES, 'movie', m.id);
+  const isWl = isInList(STORAGE_KEYS.WATCHLIST, 'movie', m.id);
+  const isWatched = isInList(STORAGE_KEYS.WATCHED, 'movie', m.id);
+  const statusHtml = [
+    isWatched ? '<span class="status-dot watched" title="Vista">✓</span>' : '',
+    isFav ? '<span class="status-dot" title="Favorito">⭐</span>' : '',
+    isWl ? '<span class="status-dot" title="Para ver">📌</span>' : ''
+  ].filter(Boolean).join('');
+
   card.innerHTML = `
     <div class="poster-img-wrap">
       <img src="${m.poster}" alt="${m.name}" loading="lazy" />
-      <span class="poster-rating">▶ Gratis</span>
+      ${statusHtml ? `<div class="poster-status-badges">${statusHtml}</div>` : ''}
+      <span class="poster-rating">${rating}</span>
     </div>
     <div class="poster-title" title="${m.name}">${m.name}</div>
-    <div class="poster-year">${m.year || 'Dominio público'}</div>
+    <div class="poster-year" title="${subline}">${subline}</div>
   `;
-  card.addEventListener('click', () => playArchiveMovie(m));
+  card.addEventListener('click', () => openDetailView('movie', m.id, { archiveMovie: m }));
   return card;
 }
 
@@ -1383,6 +1398,10 @@ function getFilteredCategoryItems(cat) {
   const hideWatched = Boolean(cat.hideWatched);
 
   const filtered = cat.items.filter((item) => {
+    if (cat.source === 'archive' && cat.genre) {
+      const genres = Array.isArray(item.genres) ? item.genres.map(normalizeClientText) : [];
+      if (!genres.includes(normalizeClientText(cat.genre))) return false;
+    }
     if (yearFilter && !matchesClientYear(item, yearFilter)) return false;
     if (minRating > 0 && getItemRating(item) < minRating) return false;
     if (country) {
@@ -1466,13 +1485,13 @@ async function openCategoryView(categoryKey, initialGenre = '') {
 
   const isCinemeta = cfg.source === 'cinemeta';
   els.categoryGenreSelect.value = state.activeCategory.genre;
-  els.categoryGenreSelect.classList.toggle('hidden', !isCinemeta);
+  els.categoryGenreSelect.classList.remove('hidden');
   els.categoryMinRatingSelect.value = '';
-  els.categoryMinRatingSelect.classList.toggle('hidden', !isCinemeta);
+  els.categoryMinRatingSelect.classList.remove('hidden');
   els.categoryCountrySelect.value = '';
-  els.categoryCountrySelect.classList.toggle('hidden', !isCinemeta);
+  els.categoryCountrySelect.classList.remove('hidden');
   els.categoryPersonInput.value = '';
-  els.categoryPersonInput.classList.toggle('hidden', !isCinemeta);
+  els.categoryPersonInput.classList.remove('hidden');
   els.categoryYearPreset.value = '';
   els.categoryYearInput.value = '';
   els.categorySortSelect.value = 'popular';
@@ -1565,7 +1584,11 @@ els.categoryBackBtn?.addEventListener('click', () => switchView('discover'));
 els.categoryGenreSelect?.addEventListener('change', () => {
   if (!state.activeCategory) return;
   state.activeCategory.genre = els.categoryGenreSelect.value;
-  loadCategoryItems({ reset: true });
+  if (state.activeCategory.source === 'archive') {
+    renderCategoryGrid();
+  } else {
+    loadCategoryItems({ reset: true });
+  }
 });
 
 async function applyCategoryLocalFilterChange() {
@@ -1740,7 +1763,7 @@ els.clearSearchBtn.addEventListener('click', () => {
 });
 
 // --- Detail View (Movie / Series + Episodes + Add-on Streams) ---
-async function openDetailView(type, id) {
+async function openDetailView(type, id, { archiveMovie = null } = {}) {
   switchView('detail');
   if (els.detailBackBtn) {
     if (state.previousView === 'category' && state.activeCategory) {
@@ -1752,9 +1775,10 @@ async function openDetailView(type, id) {
     }
   }
   state.currentMeta = null;
+  state.currentArchiveMovie = archiveMovie;
   state.selectedEpisodeId = null;
 
-  els.detailTitle.textContent = 'Cargando...';
+  els.detailTitle.textContent = archiveMovie?.name || 'Cargando...';
   els.detailSubmeta.textContent = '';
   els.detailGenres.innerHTML = '';
   els.detailDescription.textContent = '';
@@ -1764,11 +1788,21 @@ async function openDetailView(type, id) {
   els.streamsList.innerHTML = renderTrocoLoader('Cargando fuentes');
 
   try {
-    const res = await fetch(`/api/meta/${type}/${encodeURIComponent(id)}`);
-    if (!res.ok) throw new Error('No se encontraron metadatos');
-    const data = await res.json();
-    const meta = data.meta;
-    if (!meta) throw new Error('Sin metadatos');
+    let meta = null;
+    try {
+      const res = await fetch(`/api/meta/${type}/${encodeURIComponent(id)}`);
+      if (res.ok) {
+        const data = await res.json();
+        meta = data.meta || null;
+      }
+    } catch { /* fallback to archiveMovie */ }
+
+    if (!meta && archiveMovie) {
+      meta = archiveMovie;
+    } else if (meta && archiveMovie) {
+      meta = { ...archiveMovie, ...meta, archiveId: archiveMovie.archiveId };
+    }
+    if (!meta) throw new Error('No se encontraron metadatos');
 
     state.currentMeta = { ...meta, type };
     els.detailTitle.textContent = meta.name || id;
@@ -2137,7 +2171,25 @@ function renderStreamsList() {
   els.streamsList.innerHTML = '';
   els.streamsList.className = state.streamViewMode === 'cards' ? 'streams-grid' : 'streams-table-wrap';
 
+  if (state.currentArchiveMovie?.archiveId) {
+    const archiveBar = document.createElement('div');
+    archiveBar.className = 'downloads-dir-bar';
+    archiveBar.style.margin = '10px';
+    archiveBar.innerHTML = `
+      <div>
+        <strong>🏛 Reproducción directa gratuita (Internet Archive · Dominio público)</strong>
+        <div class="muted small">Streaming HTTP instantáneo sin esperar peers ni descargar torrent.</div>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" id="playArchiveDirectBtn">▶ Reproducir ahora</button>
+    `;
+    archiveBar.querySelector('#playArchiveDirectBtn')?.addEventListener('click', () => {
+      playArchiveMovie(state.currentArchiveMovie);
+    });
+    els.streamsList.appendChild(archiveBar);
+  }
+
   if (streams.length === 0) {
+    if (state.currentArchiveMovie?.archiveId) return;
     const hadRaw = (state.lastLoadedStreams || []).length > 0;
     const emptyDiv = document.createElement('div');
     emptyDiv.className = 'streams-empty';

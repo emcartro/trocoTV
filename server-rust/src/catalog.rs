@@ -686,72 +686,253 @@ pub async fn fetch_opensubtitle_vtt(Query(q): Query<OpenSubFetchQuery>) -> impl 
     }
 }
 
-// Public domain feature films from Internet Archive (archive.org) with instant fallback
+// Curated public domain classic feature films with verified IMDb metadata & Metahub posters
 pub async fn get_archive_movies() -> impl IntoResponse {
-    let url = "https://archive.org/advancedsearch.php?q=collection%3Afeature_films%20AND%20mediatype%3Amovies&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=year&sort%5B%5D=downloads+desc&rows=24&page=1&output=json";
-    if let Ok(resp) = http_client().get(url).send().await {
-        if resp.status().is_success() {
-            if let Ok(data) = resp.json::<Value>().await {
-                let docs = data
-                    .get("response")
-                    .and_then(|r| r.get("docs"))
-                    .and_then(|d| d.as_array())
-                    .cloned()
-                    .unwrap_or_default();
-
-                let metas: Vec<Value> = docs
-                    .into_iter()
-                    .filter_map(|d| {
-                        let id = d.get("identifier").and_then(|v| v.as_str())?.to_string();
-                        let title = d.get("title").and_then(|v| v.as_str()).unwrap_or(&id).to_string();
-                        let year = d
-                            .get("year")
-                            .map(|v| match v {
-                                Value::String(s) => s.clone(),
-                                Value::Number(n) => n.to_string(),
-                                _ => String::new(),
-                            })
-                            .unwrap_or_default();
-                        Some(json!({
-                            "id": format!("archive:{}", id),
-                            "archiveId": id,
-                            "type": "archive",
-                            "name": title,
-                            "year": year,
-                            "poster": format!("https://archive.org/services/img/{}", id)
-                        }))
-                    })
-                    .collect();
-                if !metas.is_empty() {
-                    return Json(json!({ "metas": metas })).into_response();
-                }
-            }
-        }
-    }
-
-    let fallback = vec![
-        ("night_of_the_living_dead", "Night of the Living Dead", "1968"),
-        ("Charade1963", "Charade", "1963"),
-        ("his_girl_friday", "His Girl Friday", "1940"),
-        ("house_on_haunted_hill_ipod", "House on Haunted Hill", "1959"),
-        ("CarnivalofSouls", "Carnival of Souls", "1962"),
-        ("TheGeneral1926", "The General", "1926"),
-        ("Nosferatu1922", "Nosferatu", "1922"),
-        ("Plan_9_from_Outer_Space_1959", "Plan 9 from Outer Space", "1959"),
+    let classics: Vec<Value> = vec![
+        json!({
+            "id": "tt0063350",
+            "archiveId": "night_of_the_living_dead",
+            "type": "movie",
+            "name": "Night of the Living Dead",
+            "year": "1968",
+            "runtime": "96 min",
+            "imdbRating": "7.8",
+            "genres": ["Horror", "Thriller"],
+            "director": ["George A. Romero"],
+            "cast": ["Duane Jones", "Judith O'Dea", "Karl Hardman"],
+            "country": "United States",
+            "description": "Un grupo de desconocidos atrapados en una granja de Pensilvania lucha por sobrevivir mientras los muertos vuelven a la vida."
+        }),
+        json!({
+            "id": "tt0056923",
+            "archiveId": "Charade1963",
+            "type": "movie",
+            "name": "Charade",
+            "year": "1963",
+            "runtime": "113 min",
+            "imdbRating": "7.9",
+            "genres": ["Comedy", "Mystery", "Romance"],
+            "director": ["Stanley Donen"],
+            "cast": ["Cary Grant", "Audrey Hepburn", "Walter Matthau"],
+            "country": "United States",
+            "description": "Romance y suspenso en París cuando una viuda es perseguida por varios hombres tras la fortuna desaparecida de su esposo."
+        }),
+        json!({
+            "id": "tt0032599",
+            "archiveId": "his_girl_friday",
+            "type": "movie",
+            "name": "His Girl Friday",
+            "year": "1940",
+            "runtime": "92 min",
+            "imdbRating": "7.8",
+            "genres": ["Comedy", "Drama", "Romance"],
+            "director": ["Howard Hawks"],
+            "cast": ["Cary Grant", "Rosalind Russell", "Ralph Bellamy"],
+            "country": "United States",
+            "description": "Un astuto editor de periódico intenta impedir que su exesposa y mejor reportera se vuelva a casar tentándola con una última gran noticia."
+        }),
+        json!({
+            "id": "tt0017136",
+            "archiveId": "Metropolis1927",
+            "type": "movie",
+            "name": "Metropolis",
+            "year": "1927",
+            "runtime": "153 min",
+            "imdbRating": "8.3",
+            "genres": ["Drama", "Sci-Fi"],
+            "director": ["Fritz Lang"],
+            "cast": ["Brigitte Helm", "Alfred Abel", "Gustav Fröhlich"],
+            "country": "Germany",
+            "description": "En una futurista megaciudad dividida entre pensadores y obreros, el hijo del gobernador descubre el duro mundo subterráneo."
+        }),
+        json!({
+            "id": "tt0012349",
+            "archiveId": "TheKid1921",
+            "type": "movie",
+            "name": "The Kid",
+            "year": "1921",
+            "runtime": "68 min",
+            "imdbRating": "8.2",
+            "genres": ["Comedy", "Drama", "Family"],
+            "director": ["Charles Chaplin"],
+            "cast": ["Charles Chaplin", "Jackie Coogan", "Edna Purviance"],
+            "country": "United States",
+            "description": "El vagabundo encuentra a un bebé abandonado y lo cría con ingenio y ternura en una de las obras maestras de Chaplin."
+        }),
+        json!({
+            "id": "tt0017925",
+            "archiveId": "TheGeneral1926",
+            "type": "movie",
+            "name": "The General",
+            "year": "1926",
+            "runtime": "78 min",
+            "imdbRating": "8.1",
+            "genres": ["Action", "Adventure", "Comedy"],
+            "director": ["Buster Keaton", "Clyde Bruckman"],
+            "cast": ["Buster Keaton", "Marion Mack", "Glen Cavender"],
+            "country": "United States",
+            "description": "Cuando espías roban su querida locomotora durante la Guerra Civil, un maquinista emprende una espectacular persecución en solitario."
+        }),
+        json!({
+            "id": "tt0010323",
+            "archiveId": "TheCabinetOfDrCaligari1920",
+            "type": "movie",
+            "name": "The Cabinet of Dr. Caligari",
+            "year": "1920",
+            "runtime": "76 min",
+            "imdbRating": "8.0",
+            "genres": ["Horror", "Mystery", "Thriller"],
+            "director": ["Robert Wiene"],
+            "cast": ["Werner Krauss", "Conrad Veidt", "Lil Dagover"],
+            "country": "Germany",
+            "description": "Un hipnotizador utiliza a un sonámbulo para cometer asesinatos en un inquietante pueblo alemán; joya del expresionismo."
+        }),
+        json!({
+            "id": "tt0013442",
+            "archiveId": "Nosferatu1922",
+            "type": "movie",
+            "name": "Nosferatu",
+            "year": "1922",
+            "runtime": "94 min",
+            "imdbRating": "7.9",
+            "genres": ["Fantasy", "Horror"],
+            "director": ["F.W. Murnau"],
+            "cast": ["Max Schreck", "Gustav von Wangenheim", "Greta Schröder"],
+            "country": "Germany",
+            "description": "El conde Orlok, un vampiro de los Cárpatos, lleva el terror y la plaga a la ciudad de Wisborg en este clásico del cine mudo."
+        }),
+        json!({
+            "id": "tt0016220",
+            "archiveId": "ThePhantomOfTheOpera1925",
+            "type": "movie",
+            "name": "The Phantom of the Opera",
+            "year": "1925",
+            "runtime": "93 min",
+            "imdbRating": "7.5",
+            "genres": ["Drama", "Horror"],
+            "director": ["Rupert Julian"],
+            "cast": ["Lon Chaney", "Mary Philbin", "Norman Kerry"],
+            "country": "United States",
+            "description": "Un misterioso compositor desfigurado acecha las catacumbas de la Ópera de París obsesionado con una joven soprano."
+        }),
+        json!({
+            "id": "tt0037638",
+            "archiveId": "Detour1945",
+            "type": "movie",
+            "name": "Detour",
+            "year": "1945",
+            "runtime": "68 min",
+            "imdbRating": "7.3",
+            "genres": ["Crime", "Drama", "Thriller"],
+            "director": ["Edgar G. Ulmer"],
+            "cast": ["Tom Neal", "Ann Savage", "Claudia Drake"],
+            "country": "United States",
+            "description": "Un pianista que viaja a dedo rumbo a Hollywood queda atrapado en una espiral fatal tras un accidente inesperado."
+        }),
+        json!({
+            "id": "tt0042369",
+            "archiveId": "DOA1950",
+            "type": "movie",
+            "name": "D.O.A.",
+            "year": "1950",
+            "runtime": "83 min",
+            "imdbRating": "7.2",
+            "genres": ["Crime", "Drama", "Mystery"],
+            "director": ["Rudolph Maté"],
+            "cast": ["Edmond O'Brien", "Pamela Britton", "Luther Adler"],
+            "country": "United States",
+            "description": "Tras descubrir que ha sido envenenado con una toxina letal, un hombre tiene pocas horas para resolver su propio asesinato."
+        }),
+        json!({
+            "id": "tt0055830",
+            "archiveId": "CarnivalofSouls",
+            "type": "movie",
+            "name": "Carnival of Souls",
+            "year": "1962",
+            "runtime": "78 min",
+            "imdbRating": "7.1",
+            "genres": ["Horror", "Mystery"],
+            "director": ["Herk Harvey"],
+            "cast": ["Candace Hilligoss", "Frances Feist", "Sidney Berger"],
+            "country": "United States",
+            "description": "Después de sobrevivir a un accidente automovilístico, una joven organista se ve atraída hacia un pabellón abandonado."
+        }),
+        json!({
+            "id": "tt0051744",
+            "archiveId": "house_on_haunted_hill_ipod",
+            "type": "movie",
+            "name": "House on Haunted Hill",
+            "year": "1959",
+            "runtime": "75 min",
+            "imdbRating": "6.8",
+            "genres": ["Horror", "Mystery"],
+            "director": ["William Castle"],
+            "cast": ["Vincent Price", "Carol Ohmart", "Richard Long"],
+            "country": "United States",
+            "description": "Un excéntrico millonario ofrece 10.000 dólares a cinco invitados si logran pasar una noche encerrados en una mansión embrujada."
+        }),
+        json!({
+            "id": "tt0058700",
+            "archiveId": "TheLastManOnEarth1964",
+            "type": "movie",
+            "name": "The Last Man on Earth",
+            "year": "1964",
+            "runtime": "86 min",
+            "imdbRating": "6.8",
+            "genres": ["Horror", "Sci-Fi"],
+            "director": ["Ubaldo Ragona", "Sidney Salkow"],
+            "cast": ["Vincent Price", "Franca Bettoia", "Emma Danieli"],
+            "country": "Italy, United States",
+            "description": "Cuando una plaga transforma a la humanidad en criaturas nocturnas, el Dr. Robert Morgan sobrevive como el último hombre en la Tierra."
+        }),
+        json!({
+            "id": "tt0054033",
+            "archiveId": "LittleShopOfHorrors1960",
+            "type": "movie",
+            "name": "The Little Shop of Horrors",
+            "year": "1960",
+            "runtime": "72 min",
+            "imdbRating": "6.3",
+            "genres": ["Comedy", "Horror"],
+            "director": ["Roger Corman"],
+            "cast": ["Jonathan Haze", "Jackie Joseph", "Jack Nicholson"],
+            "country": "United States",
+            "description": "Un torpe empleado de floristería cultiva una extraña planta que habla y exige un apetito cada vez más siniestro."
+        }),
+        json!({
+            "id": "tt0052077",
+            "archiveId": "Plan_9_from_Outer_Space_1959",
+            "type": "movie",
+            "name": "Plan 9 from Outer Space",
+            "year": "1959",
+            "runtime": "79 min",
+            "imdbRating": "4.0",
+            "genres": ["Horror", "Sci-Fi"],
+            "director": ["Ed Wood"],
+            "cast": ["Gregory Walcott", "Mona McKinnon", "Bela Lugosi"],
+            "country": "United States",
+            "description": "Alienígenas resucitan a los muertos en el clásico de culto más famoso de la ciencia ficción serie B."
+        }),
     ];
-    let metas: Vec<Value> = fallback
+
+    let metas: Vec<Value> = classics
         .into_iter()
-        .map(|(id, name, year)| {
-            json!({
-                "id": format!("archive:{}", id),
-                "archiveId": id,
-                "type": "archive",
-                "name": name,
-                "year": year,
-                "poster": format!("https://archive.org/services/img/{}", id)
-            })
+        .map(|mut m| {
+            let imdb_id = m.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            if let Some(obj) = m.as_object_mut() {
+                obj.insert(
+                    "poster".to_string(),
+                    Value::String(format!("https://images.metahub.space/poster/medium/{}/img", imdb_id)),
+                );
+                obj.insert(
+                    "background".to_string(),
+                    Value::String(format!("https://images.metahub.space/background/medium/{}/img", imdb_id)),
+                );
+            }
+            m
         })
         .collect();
+
     Json(json!({ "metas": metas })).into_response()
 }
 
