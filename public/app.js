@@ -21,6 +21,7 @@ const state = {
   selectedEpisodeId: null,
   lastLoadedStreams: [],
   lastStreamDisplayTitle: '',
+  activeQualityTab: 'all', // 'all' | '1080p' | '4k' | 'hdr'
   // Library
   libraryTabs: document.querySelectorAll('.lib-tab[data-lib-tab]'),
   countFav: document.getElementById('countFav'),
@@ -139,7 +140,11 @@ const els = {
   connectionProfileSelect: document.getElementById('connectionProfileSelect'),
   streamSortSelect: document.getElementById('streamSortSelect'),
   priorityLangSelect: document.getElementById('priorityLangSelect'),
-  excludeQualityRow: document.getElementById('excludeQualityRow'),
+  qualityTabsRow: document.getElementById('qualityTabsRow'),
+  qCountAll: document.getElementById('qCountAll'),
+  qCount1080: document.getElementById('qCount1080'),
+  qCount4k: document.getElementById('qCount4k'),
+  qCountHdr: document.getElementById('qCountHdr'),
   streamsList: document.getElementById('streamsList'),
   detailMagnetForm: document.getElementById('detailMagnetForm'),
   detailMagnetInput: document.getElementById('detailMagnetInput'),
@@ -1294,7 +1299,7 @@ function parseStreamQuality(stream) {
   else if (is720) { label = '720p'; rank = 2; }
   else if (isSd) { label = 'SD'; rank = 1; }
 
-  return { label, rank, isCam, is4k, is3d, isSd, isHdr };
+  return { label, rank, isCam, is4k, is1080, is720, is3d, isSd, isHdr };
 }
 
 function parseStreamSeeders(stream) {
@@ -1315,19 +1320,32 @@ function parseStreamLanguages(stream) {
   return langs;
 }
 
-function getExcludedQualities() {
-  const set = new Set();
-  els.excludeQualityRow?.querySelectorAll('input[type="checkbox"]:checked').forEach((cb) => set.add(cb.value));
-  return set;
+function updateQualityTabCounts(hdStreams) {
+  const countAll = hdStreams.length;
+  const count1080 = hdStreams.filter((s) => s._qual.is1080).length;
+  const count4k = hdStreams.filter((s) => s._qual.is4k).length;
+  const countHdr = hdStreams.filter((s) => s._qual.isHdr).length;
+
+  if (els.qCountAll) els.qCountAll.textContent = String(countAll);
+  if (els.qCount1080) els.qCount1080.textContent = String(count1080);
+  if (els.qCount4k) els.qCount4k.textContent = String(count4k);
+  if (els.qCountHdr) els.qCountHdr.textContent = String(countHdr);
+
+  els.qualityTabsRow?.querySelectorAll('.qual-tab').forEach((btn) => {
+    const tab = btn.dataset.qualTab;
+    btn.classList.toggle('active', tab === state.activeQualityTab);
+    const n = tab === 'all' ? countAll : tab === '1080p' ? count1080 : tab === '4k' ? count4k : countHdr;
+    btn.classList.toggle('empty', n === 0);
+  });
 }
 
 function sortAndClassifyStreams(streams) {
   const { maxBytes } = getConnectionBudgetInfo();
   const sortMode = els.streamSortSelect?.value || 'recommended';
   const priorityLang = els.priorityLangSelect?.value || '';
-  const excluded = getExcludedQualities();
 
-  const enriched = streams
+  // Always omit CAM/TS, 3D, SD/480p, and low-quality 720p
+  const hdOnly = streams
     .map((s) => {
       const sizeBytes = parseStreamSizeBytes(s);
       const qual = parseStreamQuality(s);
@@ -1356,14 +1374,16 @@ function sortAndClassifyStreams(streams) {
       }
       return { ...s, _sizeBytes: sizeBytes, _qual: qual, _seeders: seeders, _langs: langs, _langMatch: langMatch, _tier: tier, _fitLabel: fitLabel, _fitClass: fitClass };
     })
-    .filter((s) => {
-      if (excluded.has('cam') && s._qual.isCam) return false;
-      if (excluded.has('4k') && s._qual.is4k) return false;
-      if (excluded.has('3d') && s._qual.is3d) return false;
-      if (excluded.has('sd') && s._qual.isSd) return false;
-      if (excluded.has('hdr') && s._qual.isHdr) return false;
-      return true;
-    });
+    .filter((s) => !s._qual.isCam && !s._qual.is3d && !s._qual.isSd && !s._qual.is720);
+
+  updateQualityTabCounts(hdOnly);
+
+  const enriched = hdOnly.filter((s) => {
+    if (state.activeQualityTab === '1080p') return s._qual.is1080;
+    if (state.activeQualityTab === '4k') return s._qual.is4k;
+    if (state.activeQualityTab === 'hdr') return s._qual.isHdr;
+    return true;
+  });
 
   enriched.sort((a, b) => {
     // Priority language always bubbles matching streams to top
@@ -1476,12 +1496,15 @@ els.priorityLangSelect.addEventListener('change', () => {
   if (state.lastLoadedStreams.length > 0) renderStreamsList();
 });
 
-els.excludeQualityRow.addEventListener('change', () => {
-  const list = Array.from(getExcludedQualities());
-  try {
-    localStorage.setItem(STORAGE_KEYS.EXCLUDED_QUALS, JSON.stringify(list));
-  } catch { /* ignore */ }
-  if (state.lastLoadedStreams.length > 0) renderStreamsList();
+els.qualityTabsRow?.querySelectorAll('.qual-tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.activeQualityTab = btn.dataset.qualTab || 'all';
+    if (state.lastLoadedStreams.length > 0) {
+      renderStreamsList();
+    } else {
+      updateQualityTabCounts([]);
+    }
+  });
 });
 
 async function loadStreamsForTarget(type, targetId, displayTitle) {
@@ -3338,13 +3361,6 @@ async function init() {
     els.connectionProfileSelect.value = localStorage.getItem(STORAGE_KEYS.CONN_PROFILE) || 'auto';
     els.streamSortSelect.value = localStorage.getItem(STORAGE_KEYS.STREAM_SORT) || 'recommended';
     els.priorityLangSelect.value = localStorage.getItem(STORAGE_KEYS.PRIORITY_LANG) || '';
-    const savedExcl = localStorage.getItem(STORAGE_KEYS.EXCLUDED_QUALS);
-    if (savedExcl) {
-      const set = new Set(JSON.parse(savedExcl));
-      els.excludeQualityRow.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
-        cb.checked = set.has(cb.value);
-      });
-    }
   } catch {
     applySubtitleSize('sub-md');
   }

@@ -859,36 +859,48 @@ body {
   color: #fcd34d;
 }
 
-.exclude-row {
+.quality-tabs {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-top: 2px;
 }
 
-.exclude-chip {
+.quality-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.qual-tab {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 2px 7px;
-  font-size: 0.72rem;
   color: var(--muted);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
-  user-select: none;
+  transition: all 0.15s;
 }
 
-.exclude-chip:has(input:checked) {
-  border-color: rgba(239, 68, 68, 0.55);
-  color: #fca5a5;
-  background: rgba(239, 68, 68, 0.12);
+.qual-tab:hover {
+  border-color: var(--primary);
+  color: var(--text);
 }
 
-.exclude-chip input {
-  accent-color: var(--danger);
-  cursor: pointer;
+.qual-tab.active {
+  background: rgba(123, 91, 245, 0.25);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.qual-tab.empty {
+  opacity: 0.45;
 }
 
 .qual-badge {

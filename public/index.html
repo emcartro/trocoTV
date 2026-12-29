@@ -248,13 +248,11 @@
                   </select>
                 </div>
 
-                <div class="exclude-row" id="excludeQualityRow">
-                  <span class="muted" style="font-size:0.72rem">Excluir:</span>
-                  <label class="exclude-chip"><input type="checkbox" value="cam" checked /> CAM/TS</label>
-                  <label class="exclude-chip"><input type="checkbox" value="4k" /> 4K</label>
-                  <label class="exclude-chip"><input type="checkbox" value="3d" checked /> 3D</label>
-                  <label class="exclude-chip"><input type="checkbox" value="sd" /> SD/480p</label>
-                  <label class="exclude-chip"><input type="checkbox" value="hdr" /> HDR/DV</label>
+                <div class="quality-tabs" id="qualityTabsRow">
+                  <button type="button" class="qual-tab active" data-qual-tab="all">✨ Todas (1080p+) <span class="tab-count" id="qCountAll">0</span></button>
+                  <button type="button" class="qual-tab" data-qual-tab="1080p">🎬 1080p <span class="tab-count" id="qCount1080">0</span></button>
+                  <button type="button" class="qual-tab" data-qual-tab="4k">💎 4K <span class="tab-count" id="qCount4k">0</span></button>
+                  <button type="button" class="qual-tab" data-qual-tab="hdr">⚡ HDR <span class="tab-count" id="qCountHdr">0</span></button>
                 </div>
               </div>
 
