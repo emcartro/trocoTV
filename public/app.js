@@ -6,6 +6,8 @@ const STORAGE_KEYS = {
   STREAM_SORT: 'localWebtorStreamSort',
   PRIORITY_LANG: 'localWebtorPriorityLang',
   EXCLUDED_QUALS: 'localWebtorExcludedQuals',
+  DEFAULT_QUALITY: 'trocoTvDefaultQuality',
+  STREAM_VIEW: 'trocoTvStreamView',
   LANG_PREFS: 'trocoTvLangPrefs',
   SUBDL_KEY: 'trocoTvSubdlApiKey',
   FAVORITES: 'localWebtorFavorites',
@@ -13,16 +15,27 @@ const STORAGE_KEYS = {
   WATCHED: 'localWebtorWatched'
 };
 
+const IS_NATIVE_OR_IOS = Boolean(
+  window.__TAURI_INTERNALS__ ||
+  window.Capacitor ||
+  /iPhone|iPad|iPod/i.test(navigator.userAgent || '')
+);
+
 const state = {
   activeView: 'discover',
   previousView: 'discover',
   catalogLoaded: false,
+  // Account & Cloud Sync
+  user: null,
+  authMode: 'login',
+  syncTimer: null,
   // Detail view state
   currentMeta: null,
   selectedEpisodeId: null,
   lastLoadedStreams: [],
   lastStreamDisplayTitle: '',
-  activeQualityTab: 'all', // 'all' | '1080p' | '4k' | 'hdr'
+  activeQualityTab: '1080p', // '1080p' | '4k' | 'hdr' | 'all'
+  streamViewMode: 'table',   // 'table' | 'cards'
   // Library
   libraryTabs: document.querySelectorAll('.lib-tab[data-lib-tab]'),
   countFav: document.getElementById('countFav'),
@@ -101,7 +114,32 @@ const els = {
   globalSearchForm: document.getElementById('globalSearchForm'),
   globalSearchInput: document.getElementById('globalSearchInput'),
   topFileInput: document.getElementById('topFileInput'),
+  accountBtn: document.getElementById('accountBtn'),
   activeTorrentsBar: document.getElementById('activeTorrentsBar'),
+  // Auth / Account Modal
+  authModal: document.getElementById('authModal'),
+  closeAuthModalBtn: document.getElementById('closeAuthModalBtn'),
+  authModalTitle: document.getElementById('authModalTitle'),
+  authModalSubtitle: document.getElementById('authModalSubtitle'),
+  authGuestPane: document.getElementById('authGuestPane'),
+  authUserPane: document.getElementById('authUserPane'),
+  authForm: document.getElementById('authForm'),
+  authNameInput: document.getElementById('authNameInput'),
+  authEmailInput: document.getElementById('authEmailInput'),
+  authPasswordInput: document.getElementById('authPasswordInput'),
+  authErrorMsg: document.getElementById('authErrorMsg'),
+  authSubmitBtn: document.getElementById('authSubmitBtn'),
+  googleOAuthBtn: document.getElementById('googleOAuthBtn'),
+  userAvatarBadge: document.getElementById('userAvatarBadge'),
+  userNameDisplay: document.getElementById('userNameDisplay'),
+  userRoleBadge: document.getElementById('userRoleBadge'),
+  userEmailDisplay: document.getElementById('userEmailDisplay'),
+  userDefaultQualitySelect: document.getElementById('userDefaultQualitySelect'),
+  userConnProfileSelect: document.getElementById('userConnProfileSelect'),
+  userPriorityLangSelect: document.getElementById('userPriorityLangSelect'),
+  syncNowBtn: document.getElementById('syncNowBtn'),
+  logoutBtn: document.getElementById('logoutBtn'),
+  syncStatusText: document.getElementById('syncStatusText'),
   // Discover
   catalogFilterForm: document.getElementById('catalogFilterForm'),
   filterType: document.getElementById('filterType'),
@@ -139,14 +177,12 @@ const els = {
   episodesList: document.getElementById('episodesList'),
   streamsTargetLabel: document.getElementById('streamsTargetLabel'),
   connectionInfoBadge: document.getElementById('connectionInfoBadge'),
+  qualityFilterSelect: document.getElementById('qualityFilterSelect'),
   connectionProfileSelect: document.getElementById('connectionProfileSelect'),
   streamSortSelect: document.getElementById('streamSortSelect'),
   priorityLangSelect: document.getElementById('priorityLangSelect'),
-  qualityTabsRow: document.getElementById('qualityTabsRow'),
-  qCountAll: document.getElementById('qCountAll'),
-  qCount1080: document.getElementById('qCount1080'),
-  qCount4k: document.getElementById('qCount4k'),
-  qCountHdr: document.getElementById('qCountHdr'),
+  streamViewToggle: document.getElementById('streamViewToggle'),
+  defaultQualitySelect: document.getElementById('defaultQualitySelect'),
   streamsList: document.getElementById('streamsList'),
   detailMagnetForm: document.getElementById('detailMagnetForm'),
   detailMagnetInput: document.getElementById('detailMagnetInput'),
@@ -397,9 +433,30 @@ function showToast(msg) {
   toastTimeout = setTimeout(() => els.toast.classList.add('hidden'), 3200);
 }
 
-// --- Navigation ---
+// --- Navigation & Admin Visibility ---
+function canAccessAdminConfig() {
+  return IS_NATIVE_OR_IOS || state.user?.role === 'admin';
+}
+
+function applyAdminVisibility() {
+  const allowed = canAccessAdminConfig();
+  els.navItems.forEach((btn) => {
+    const v = btn.dataset.view;
+    if (v === 'addons' || v === 'settings') {
+      btn.classList.toggle('hidden', !allowed);
+    }
+  });
+  if (!allowed && (state.activeView === 'addons' || state.activeView === 'settings')) {
+    switchView('discover');
+  }
+}
+
 function switchView(viewName) {
   if (!els.views[viewName]) return;
+  if ((viewName === 'addons' || viewName === 'settings') && !canAccessAdminConfig()) {
+    showToast('Solo el administrador puede acceder a esta configuración en la web');
+    return;
+  }
   if (state.activeView !== viewName && state.activeView !== 'player') {
     state.previousView = state.activeView;
   }
@@ -449,6 +506,7 @@ function saveHistoryItem(item) {
   } catch {
     // ignore quota errors
   }
+  scheduleCloudSync();
 }
 
 function renderContinueWatching() {
@@ -503,6 +561,7 @@ function writeList(key, list) {
   try {
     localStorage.setItem(key, JSON.stringify(list));
   } catch { /* ignore */ }
+  scheduleCloudSync();
 }
 
 function makeMediaKey(item) {
@@ -1327,23 +1386,23 @@ function parseStreamLanguages(stream) {
   return langs;
 }
 
-function updateQualityTabCounts(hdStreams) {
+function updateQualitySelectLabels(hdStreams) {
   const countAll = hdStreams.length;
   const count1080 = hdStreams.filter((s) => s._qual.is1080).length;
   const count4k = hdStreams.filter((s) => s._qual.is4k).length;
   const countHdr = hdStreams.filter((s) => s._qual.isHdr).length;
 
-  if (els.qCountAll) els.qCountAll.textContent = String(countAll);
-  if (els.qCount1080) els.qCount1080.textContent = String(count1080);
-  if (els.qCount4k) els.qCount4k.textContent = String(count4k);
-  if (els.qCountHdr) els.qCountHdr.textContent = String(countHdr);
-
-  els.qualityTabsRow?.querySelectorAll('.qual-tab').forEach((btn) => {
-    const tab = btn.dataset.qualTab;
-    btn.classList.toggle('active', tab === state.activeQualityTab);
-    const n = tab === 'all' ? countAll : tab === '1080p' ? count1080 : tab === '4k' ? count4k : countHdr;
-    btn.classList.toggle('empty', n === 0);
-  });
+  if (!els.qualityFilterSelect) return;
+  const labels = {
+    '1080p': `🎬 1080p (${count1080})`,
+    '4k': `💎 4K / UHD (${count4k})`,
+    'hdr': `⚡ HDR / DV (${countHdr})`,
+    'all': `✨ Todas 1080p+ (${countAll})`
+  };
+  for (const opt of els.qualityFilterSelect.options) {
+    if (labels[opt.value]) opt.textContent = labels[opt.value];
+  }
+  els.qualityFilterSelect.value = state.activeQualityTab;
 }
 
 function sortAndClassifyStreams(streams) {
@@ -1367,11 +1426,11 @@ function sortAndClassifyStreams(streams) {
       if (sizeBytes > 0) {
         if (sizeBytes >= ONE_GB && sizeBytes <= maxBytes) {
           tier = 1;
-          fitLabel = '⚡ Ideal conexión';
+          fitLabel = '⚡ Ideal';
           fitClass = 'fit-ideal';
         } else if (sizeBytes < ONE_GB) {
           tier = 2;
-          fitLabel = '✅ Ligera (< 1 GB)';
+          fitLabel = '✅ Ligera';
           fitClass = 'fit-light';
         } else {
           tier = 3;
@@ -1383,7 +1442,7 @@ function sortAndClassifyStreams(streams) {
     })
     .filter((s) => !s._qual.isCam && !s._qual.is3d && !s._qual.isSd && !s._qual.is720);
 
-  updateQualityTabCounts(hdOnly);
+  updateQualitySelectLabels(hdOnly);
 
   const enriched = hdOnly.filter((s) => {
     if (state.activeQualityTab === '1080p') return s._qual.is1080;
@@ -1393,11 +1452,9 @@ function sortAndClassifyStreams(streams) {
   });
 
   enriched.sort((a, b) => {
-    // Priority language always bubbles matching streams to top
     if (priorityLang && a._langMatch !== b._langMatch) {
       return b._langMatch - a._langMatch;
     }
-
     if (sortMode === 'quality-seeders') {
       if (a._qual.rank !== b._qual.rank) return b._qual.rank - a._qual.rank;
       if (a._seeders !== b._seeders) return b._seeders - a._seeders;
@@ -1413,27 +1470,106 @@ function sortAndClassifyStreams(streams) {
     if (sortMode === 'size-desc') {
       return (b._sizeBytes || 0) - (a._sizeBytes || 0);
     }
-    // Default recommended: connection-aware (~1 GB+ lightest first)
     if (a._tier !== b._tier) return a._tier - b._tier;
     if (a._tier === 2) return b._sizeBytes - a._sizeBytes;
     return (a._sizeBytes || Infinity) - (b._sizeBytes || Infinity);
   });
 
-  return enriched;
+  return { enriched, totalHdCount: hdOnly.length };
+}
+
+function playSelectedStream(s, displayTitle) {
+  if (s.infoHash) {
+    state.pendingFileIdx = Number.isInteger(s.fileIdx) ? s.fileIdx : null;
+    state.pendingStartSec = 0;
+    state.currentMediaContext = {
+      title: displayTitle,
+      poster: state.currentMeta?.poster || '',
+      imdbId: state.currentMeta?.id || '',
+      type: state.currentMeta?.type || 'movie'
+    };
+    addSource(s.infoHash);
+  } else if (s.url) {
+    window.open(s.url, '_blank', 'noopener');
+  } else {
+    showToast('Esta fuente no contiene un InfoHash ni URL reproducible.');
+  }
 }
 
 function renderStreamsList() {
-  const streams = sortAndClassifyStreams(state.lastLoadedStreams || []);
+  const { enriched: streams, totalHdCount } = sortAndClassifyStreams(state.lastLoadedStreams || []);
   const displayTitle = state.lastStreamDisplayTitle || state.currentMeta?.name || '';
   els.streamsList.innerHTML = '';
+  els.streamsList.className = state.streamViewMode === 'cards' ? 'streams-grid' : 'streams-table-wrap';
 
   if (streams.length === 0) {
     const hadRaw = (state.lastLoadedStreams || []).length > 0;
-    els.streamsList.innerHTML = `
-      <div class="streams-empty">
-        <div>${hadRaw ? 'Todas las fuentes fueron ocultadas por tus filtros de exclusión de calidad.' : 'Tus complementos no devolvieron fuentes para este título.'}</div>
-      </div>
+    const emptyDiv = document.createElement('div');
+    emptyDiv.className = 'streams-empty';
+    if (totalHdCount > 0 && state.activeQualityTab !== 'all') {
+      emptyDiv.innerHTML = `
+        <div>No hay fuentes en <strong>${state.activeQualityTab.toUpperCase()}</strong>, pero hay ${totalHdCount} en otras calidades HD.</div>
+        <button type="button" class="btn btn-primary btn-xs" id="showAllQualsBtn" style="margin-top:8px">Ver todas (${totalHdCount})</button>
+      `;
+      els.streamsList.appendChild(emptyDiv);
+      emptyDiv.querySelector('#showAllQualsBtn')?.addEventListener('click', () => {
+        state.activeQualityTab = 'all';
+        renderStreamsList();
+      });
+    } else {
+      emptyDiv.innerHTML = `<div>${hadRaw ? 'Todas las fuentes eran de baja calidad (CAM/720p) y fueron ocultadas.' : 'Tus complementos no devolvieron fuentes para este título.'}</div>`;
+      els.streamsList.appendChild(emptyDiv);
+    }
+    return;
+  }
+
+  if (state.streamViewMode === 'table') {
+    const table = document.createElement('table');
+    table.className = 'streams-table';
+    table.innerHTML = `
+      <thead>
+        <tr>
+          <th class="col-qual">Calidad</th>
+          <th class="col-name">Archivo / Fuente</th>
+          <th class="col-size">Peso</th>
+          <th class="col-seeds">Seeders</th>
+          <th class="col-fit">Conexión</th>
+          <th class="col-action"></th>
+        </tr>
+      </thead>
+      <tbody></tbody>
     `;
+    const tbody = table.querySelector('tbody');
+
+    for (const s of streams) {
+      const tr = document.createElement('tr');
+      const firstLine = String(s.title || s.description || s.name || s.infoHash || '').split('\n')[0].trim();
+      const qualText = s._qual.label ? `${s._qual.label}${s._qual.isHdr ? ' HDR' : ''}` : 'HD';
+      const qualHtml = `<span class="qual-badge">${qualText}</span>`;
+      const sizeHtml = s._sizeBytes ? `<span class="size-badge">${formatBytes(s._sizeBytes)}</span>` : '<span class="muted">—</span>';
+      const seedHtml = s._seeders > 0 ? `<span class="seed-badge">👤 ${s._seeders}</span>` : '<span class="muted">—</span>';
+      const fitHtml = s._fitLabel ? `<span class="fit-badge ${s._fitClass}">${s._fitLabel}</span>` : '<span class="muted">—</span>';
+      const langBadge = s._langMatch ? `<span class="lang-badge">🌐 Idioma</span>` : '';
+
+      tr.innerHTML = `
+        <td class="col-qual">${qualHtml}</td>
+        <td class="col-name">
+          <div class="stream-row-title" title="${firstLine.replace(/"/g, '&quot;')}">${firstLine}</div>
+          <div class="stream-row-sub">
+            <span class="stream-addon-tag">${s._addonName}</span>
+            ${langBadge}
+          </div>
+        </td>
+        <td class="col-size">${sizeHtml}</td>
+        <td class="col-seeds">${seedHtml}</td>
+        <td class="col-fit">${fitHtml}</td>
+        <td class="col-action"><button type="button" class="btn btn-primary btn-xs">▶</button></td>
+      `;
+      tr.addEventListener('click', () => playSelectedStream(s, displayTitle));
+      tbody.appendChild(tr);
+    }
+
+    els.streamsList.appendChild(table);
     return;
   }
 
@@ -1442,13 +1578,9 @@ function renderStreamsList() {
     card.className = 'stream-card';
     const qualHtml = s._qual.label ? `<span class="qual-badge">${s._qual.label}${s._qual.isHdr ? ' HDR' : ''}</span>` : '';
     const seedHtml = s._seeders > 0 ? `<span class="seed-badge">👤 ${s._seeders}</span>` : '';
-    const langHtml = s._langMatch ? `<span class="lang-badge">🌐 Idioma prioritario</span>` : '';
-    const sizeBadgeHtml = s._sizeBytes
-      ? `<span class="size-badge">💾 ${formatBytes(s._sizeBytes)}</span>`
-      : '';
-    const fitBadgeHtml = s._fitLabel
-      ? `<span class="fit-badge ${s._fitClass}">${s._fitLabel}</span>`
-      : '';
+    const langHtml = s._langMatch ? `<span class="lang-badge">🌐 Idioma</span>` : '';
+    const sizeBadgeHtml = s._sizeBytes ? `<span class="size-badge">💾 ${formatBytes(s._sizeBytes)}</span>` : '';
+    const fitBadgeHtml = s._fitLabel ? `<span class="fit-badge ${s._fitClass}">${s._fitLabel}</span>` : '';
 
     card.innerHTML = `
       <div class="stream-card-top">
@@ -1458,25 +1590,7 @@ function renderStreamsList() {
       <div class="stream-badges">${qualHtml}${sizeBadgeHtml}${seedHtml}${langHtml}${fitBadgeHtml}</div>
       <div class="stream-title">${s.title || s.description || s.infoHash || s.url || ''}</div>
     `;
-
-    card.addEventListener('click', () => {
-      if (s.infoHash) {
-        state.pendingFileIdx = Number.isInteger(s.fileIdx) ? s.fileIdx : null;
-        state.pendingStartSec = 0;
-        state.currentMediaContext = {
-          title: displayTitle,
-          poster: state.currentMeta?.poster || '',
-          imdbId: state.currentMeta?.id || '',
-          type: state.currentMeta?.type || 'movie'
-        };
-        addSource(s.infoHash);
-      } else if (s.url) {
-        window.open(s.url, '_blank', 'noopener');
-      } else {
-        showToast('Esta fuente no contiene un InfoHash ni URL reproducible.');
-      }
-    });
-
+    card.addEventListener('click', () => playSelectedStream(s, displayTitle));
     els.streamsList.appendChild(card);
   }
 }
@@ -1486,6 +1600,7 @@ els.connectionProfileSelect.addEventListener('change', () => {
     localStorage.setItem(STORAGE_KEYS.CONN_PROFILE, els.connectionProfileSelect.value);
   } catch { /* ignore */ }
   getConnectionBudgetInfo();
+  scheduleCloudSync();
   if (state.lastLoadedStreams.length > 0) renderStreamsList();
 });
 
@@ -1493,6 +1608,7 @@ els.streamSortSelect.addEventListener('change', () => {
   try {
     localStorage.setItem(STORAGE_KEYS.STREAM_SORT, els.streamSortSelect.value);
   } catch { /* ignore */ }
+  scheduleCloudSync();
   if (state.lastLoadedStreams.length > 0) renderStreamsList();
 });
 
@@ -1500,23 +1616,43 @@ els.priorityLangSelect.addEventListener('change', () => {
   try {
     localStorage.setItem(STORAGE_KEYS.PRIORITY_LANG, els.priorityLangSelect.value);
   } catch { /* ignore */ }
+  scheduleCloudSync();
   if (state.lastLoadedStreams.length > 0) renderStreamsList();
 });
 
-els.qualityTabsRow?.querySelectorAll('.qual-tab').forEach((btn) => {
+els.qualityFilterSelect?.addEventListener('change', () => {
+  state.activeQualityTab = els.qualityFilterSelect.value || '1080p';
+  if (state.lastLoadedStreams.length > 0) renderStreamsList();
+});
+
+els.defaultQualitySelect?.addEventListener('change', () => {
+  const q = els.defaultQualitySelect.value || '1080p';
+  try { localStorage.setItem(STORAGE_KEYS.DEFAULT_QUALITY, q); } catch { /* ignore */ }
+  state.activeQualityTab = q;
+  if (els.qualityFilterSelect) els.qualityFilterSelect.value = q;
+  if (els.userDefaultQualitySelect) els.userDefaultQualitySelect.value = q;
+  scheduleCloudSync();
+  showToast(`Calidad predeterminada guardada: ${q.toUpperCase()}`);
+});
+
+els.streamViewToggle?.querySelectorAll('.view-toggle-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
-    state.activeQualityTab = btn.dataset.qualTab || 'all';
-    if (state.lastLoadedStreams.length > 0) {
-      renderStreamsList();
-    } else {
-      updateQualityTabCounts([]);
-    }
+    const mode = btn.dataset.streamView || 'table';
+    state.streamViewMode = mode;
+    try { localStorage.setItem(STORAGE_KEYS.STREAM_VIEW, mode); } catch { /* ignore */ }
+    els.streamViewToggle.querySelectorAll('.view-toggle-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.streamView === mode);
+    });
+    scheduleCloudSync();
+    if (state.lastLoadedStreams.length > 0) renderStreamsList();
   });
 });
 
 async function loadStreamsForTarget(type, targetId, displayTitle) {
   state.lastStreamDisplayTitle = displayTitle;
   state.lastLoadedStreams = [];
+  state.activeQualityTab = localStorage.getItem(STORAGE_KEYS.DEFAULT_QUALITY) || '1080p';
+  if (els.qualityFilterSelect) els.qualityFilterSelect.value = state.activeQualityTab;
   getConnectionBudgetInfo();
 
   const streamAddons = state.addons.filter((a) => {
@@ -3417,6 +3553,260 @@ els.removeTorrentBtn.addEventListener('click', async () => {
   refreshActiveTorrents();
 });
 
+// --- Account, Auth (Email/Password + Google OAuth) & Cross-Device Cloud Sync ---
+function collectSyncPayload() {
+  let langPrefs = {};
+  try { langPrefs = JSON.parse(localStorage.getItem(STORAGE_KEYS.LANG_PREFS) || '{}'); } catch { /* ignore */ }
+  return {
+    favorites: readList(STORAGE_KEYS.FAVORITES),
+    watchlist: readList(STORAGE_KEYS.WATCHLIST),
+    watched: readList(STORAGE_KEYS.WATCHED),
+    history: loadHistory(),
+    prefs: {
+      defaultQuality: localStorage.getItem(STORAGE_KEYS.DEFAULT_QUALITY) || '1080p',
+      streamView: localStorage.getItem(STORAGE_KEYS.STREAM_VIEW) || 'table',
+      connProfile: localStorage.getItem(STORAGE_KEYS.CONN_PROFILE) || 'auto',
+      streamSort: localStorage.getItem(STORAGE_KEYS.STREAM_SORT) || 'recommended',
+      priorityLang: localStorage.getItem(STORAGE_KEYS.PRIORITY_LANG) || '',
+      subSize: localStorage.getItem(STORAGE_KEYS.SUB_SIZE) || 'sub-md',
+      langPrefs
+    }
+  };
+}
+
+function applySyncedPayload(data) {
+  if (!data || typeof data !== 'object') return;
+  try {
+    if (Array.isArray(data.favorites)) localStorage.setItem(STORAGE_KEYS.FAVORITES, JSON.stringify(data.favorites));
+    if (Array.isArray(data.watchlist)) localStorage.setItem(STORAGE_KEYS.WATCHLIST, JSON.stringify(data.watchlist));
+    if (Array.isArray(data.watched)) localStorage.setItem(STORAGE_KEYS.WATCHED, JSON.stringify(data.watched));
+    if (Array.isArray(data.history)) localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(data.history));
+    const p = data.prefs || {};
+    if (p.defaultQuality) {
+      localStorage.setItem(STORAGE_KEYS.DEFAULT_QUALITY, p.defaultQuality);
+      state.activeQualityTab = p.defaultQuality;
+      if (els.qualityFilterSelect) els.qualityFilterSelect.value = p.defaultQuality;
+      if (els.defaultQualitySelect) els.defaultQualitySelect.value = p.defaultQuality;
+      if (els.userDefaultQualitySelect) els.userDefaultQualitySelect.value = p.defaultQuality;
+    }
+    if (p.streamView) {
+      localStorage.setItem(STORAGE_KEYS.STREAM_VIEW, p.streamView);
+      state.streamViewMode = p.streamView;
+      els.streamViewToggle?.querySelectorAll('.view-toggle-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.streamView === p.streamView);
+      });
+    }
+    if (p.connProfile) {
+      localStorage.setItem(STORAGE_KEYS.CONN_PROFILE, p.connProfile);
+      if (els.connectionProfileSelect) els.connectionProfileSelect.value = p.connProfile;
+      if (els.userConnProfileSelect) els.userConnProfileSelect.value = p.connProfile;
+    }
+    if (p.streamSort) {
+      localStorage.setItem(STORAGE_KEYS.STREAM_SORT, p.streamSort);
+      if (els.streamSortSelect) els.streamSortSelect.value = p.streamSort;
+    }
+    if (typeof p.priorityLang === 'string') {
+      localStorage.setItem(STORAGE_KEYS.PRIORITY_LANG, p.priorityLang);
+      if (els.priorityLangSelect) els.priorityLangSelect.value = p.priorityLang;
+      if (els.userPriorityLangSelect) els.userPriorityLangSelect.value = p.priorityLang;
+    }
+    if (p.subSize) {
+      localStorage.setItem(STORAGE_KEYS.SUB_SIZE, p.subSize);
+      applySubtitleSize(p.subSize);
+    }
+    if (p.langPrefs && typeof p.langPrefs === 'object' && Object.keys(p.langPrefs).length > 0) {
+      localStorage.setItem(STORAGE_KEYS.LANG_PREFS, JSON.stringify(p.langPrefs));
+      syncLangSettingsUI();
+    }
+  } catch { /* ignore */ }
+  getConnectionBudgetInfo();
+  renderContinueWatching();
+  if (state.activeView === 'library') renderLibraryView();
+}
+
+function scheduleCloudSync() {
+  if (!state.user) return;
+  clearTimeout(state.syncTimer);
+  state.syncTimer = setTimeout(() => {
+    pushCloudSync(false);
+  }, 900);
+}
+
+async function pushCloudSync(notify = false) {
+  if (!state.user) return;
+  try {
+    const payload = collectSyncPayload();
+    const res = await fetch('/api/user/sync', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (res.ok) {
+      if (els.syncStatusText) els.syncStatusText.textContent = `✅ Sincronizado a las ${new Date().toLocaleTimeString()}`;
+      if (notify) showToast('✅ Preferencias y listas sincronizadas en la nube');
+    }
+  } catch {
+    if (notify) showToast('⚠ No se pudo sincronizar ahora');
+  }
+}
+
+async function pullCloudSync() {
+  if (!state.user) return;
+  try {
+    const res = await fetch('/api/user/sync');
+    if (!res.ok) return;
+    const data = await res.json();
+    const hasCloudData =
+      (data.favorites && data.favorites.length > 0) ||
+      (data.watchlist && data.watchlist.length > 0) ||
+      (data.watched && data.watched.length > 0) ||
+      (data.history && data.history.length > 0) ||
+      (data.prefs && Object.keys(data.prefs).length > 0);
+    if (hasCloudData) {
+      applySyncedPayload(data);
+    } else {
+      // First login on this account: seed cloud from current local lists/prefs
+      await pushCloudSync(false);
+    }
+  } catch { /* ignore */ }
+}
+
+function renderAuthUI() {
+  applyAdminVisibility();
+  if (state.user) {
+    const firstName = (state.user.name || state.user.email || 'Cuenta').split(' ')[0];
+    if (els.accountBtn) els.accountBtn.textContent = `👤 ${firstName}`;
+    if (els.authGuestPane) els.authGuestPane.classList.add('hidden');
+    if (els.authUserPane) els.authUserPane.classList.remove('hidden');
+    if (els.userNameDisplay) els.userNameDisplay.textContent = state.user.name || 'Usuario';
+    if (els.userEmailDisplay) els.userEmailDisplay.textContent = state.user.email || '';
+    if (els.userAvatarBadge) els.userAvatarBadge.textContent = (state.user.name || state.user.email || 'U').charAt(0).toUpperCase();
+    if (els.userRoleBadge) els.userRoleBadge.textContent = state.user.role === 'admin' ? '👑 Admin' : '👤 Usuario';
+    if (els.userDefaultQualitySelect) els.userDefaultQualitySelect.value = localStorage.getItem(STORAGE_KEYS.DEFAULT_QUALITY) || '1080p';
+    if (els.userConnProfileSelect) els.userConnProfileSelect.value = localStorage.getItem(STORAGE_KEYS.CONN_PROFILE) || 'auto';
+    if (els.userPriorityLangSelect) els.userPriorityLangSelect.value = localStorage.getItem(STORAGE_KEYS.PRIORITY_LANG) || '';
+  } else {
+    if (els.accountBtn) els.accountBtn.textContent = '👤 Iniciar sesión';
+    if (els.authGuestPane) els.authGuestPane.classList.remove('hidden');
+    if (els.authUserPane) els.authUserPane.classList.add('hidden');
+  }
+}
+
+async function initAuthAndSync() {
+  try {
+    const res = await fetch('/api/auth/me');
+    const data = await res.json();
+    state.user = data.authenticated ? data.user : null;
+    if (els.googleOAuthBtn && data.googleOAuthEnabled === false) {
+      els.googleOAuthBtn.title = 'Configura GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en el servidor para activar Google OAuth';
+    }
+    renderAuthUI();
+    if (state.user) {
+      await pullCloudSync();
+    }
+  } catch {
+    state.user = null;
+    renderAuthUI();
+  }
+}
+
+function setAuthTab(mode) {
+  state.authMode = mode;
+  document.querySelectorAll('.auth-tab').forEach((b) => {
+    b.classList.toggle('active', b.dataset.authTab === mode);
+  });
+  if (els.authNameInput) {
+    els.authNameInput.classList.toggle('hidden', mode !== 'register');
+    els.authNameInput.required = mode === 'register';
+  }
+  if (els.authSubmitBtn) {
+    els.authSubmitBtn.textContent = mode === 'register' ? 'Crear cuenta' : 'Iniciar sesión';
+  }
+  if (els.authErrorMsg) els.authErrorMsg.classList.add('hidden');
+}
+
+els.accountBtn?.addEventListener('click', () => {
+  renderAuthUI();
+  els.authModal?.classList.remove('hidden');
+});
+
+els.closeAuthModalBtn?.addEventListener('click', () => els.authModal?.classList.add('hidden'));
+els.authModal?.addEventListener('click', (e) => {
+  if (e.target === els.authModal) els.authModal.classList.add('hidden');
+});
+
+document.querySelectorAll('.auth-tab').forEach((btn) => {
+  btn.addEventListener('click', () => setAuthTab(btn.dataset.authTab || 'login'));
+});
+
+els.authForm?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (els.authErrorMsg) els.authErrorMsg.classList.add('hidden');
+  const email = els.authEmailInput.value.trim();
+  const password = els.authPasswordInput.value;
+  const name = els.authNameInput.value.trim();
+  const endpoint = state.authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
+  const body = state.authMode === 'register' ? { name, email, password } : { email, password };
+
+  try {
+    els.authSubmitBtn.disabled = true;
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Error de autenticación');
+    state.user = data.user;
+    els.authPasswordInput.value = '';
+    renderAuthUI();
+    await pullCloudSync();
+    showToast(`¡Bienvenido, ${state.user.name}!`);
+    els.authModal?.classList.add('hidden');
+  } catch (err) {
+    if (els.authErrorMsg) {
+      els.authErrorMsg.textContent = err.message;
+      els.authErrorMsg.classList.remove('hidden');
+    }
+  } finally {
+    els.authSubmitBtn.disabled = false;
+  }
+});
+
+els.userDefaultQualitySelect?.addEventListener('change', () => {
+  const q = els.userDefaultQualitySelect.value || '1080p';
+  try { localStorage.setItem(STORAGE_KEYS.DEFAULT_QUALITY, q); } catch { /* ignore */ }
+  state.activeQualityTab = q;
+  if (els.qualityFilterSelect) els.qualityFilterSelect.value = q;
+  if (els.defaultQualitySelect) els.defaultQualitySelect.value = q;
+  scheduleCloudSync();
+});
+
+els.userConnProfileSelect?.addEventListener('change', () => {
+  const v = els.userConnProfileSelect.value || 'auto';
+  try { localStorage.setItem(STORAGE_KEYS.CONN_PROFILE, v); } catch { /* ignore */ }
+  if (els.connectionProfileSelect) els.connectionProfileSelect.value = v;
+  getConnectionBudgetInfo();
+  scheduleCloudSync();
+});
+
+els.userPriorityLangSelect?.addEventListener('change', () => {
+  const v = els.userPriorityLangSelect.value || '';
+  try { localStorage.setItem(STORAGE_KEYS.PRIORITY_LANG, v); } catch { /* ignore */ }
+  if (els.priorityLangSelect) els.priorityLangSelect.value = v;
+  scheduleCloudSync();
+});
+
+els.syncNowBtn?.addEventListener('click', () => pushCloudSync(true));
+
+els.logoutBtn?.addEventListener('click', async () => {
+  try { await fetch('/api/auth/logout', { method: 'POST' }); } catch { /* ignore */ }
+  state.user = null;
+  renderAuthUI();
+  els.authModal?.classList.add('hidden');
+  showToast('Sesión cerrada');
+});
+
 // --- Boot ---
 async function init() {
   loadAddonsFromStorage();
@@ -3429,17 +3819,33 @@ async function init() {
     els.connectionProfileSelect.value = localStorage.getItem(STORAGE_KEYS.CONN_PROFILE) || 'auto';
     els.streamSortSelect.value = localStorage.getItem(STORAGE_KEYS.STREAM_SORT) || 'recommended';
     els.priorityLangSelect.value = localStorage.getItem(STORAGE_KEYS.PRIORITY_LANG) || '';
+    const defQual = localStorage.getItem(STORAGE_KEYS.DEFAULT_QUALITY) || '1080p';
+    state.activeQualityTab = defQual;
+    if (els.qualityFilterSelect) els.qualityFilterSelect.value = defQual;
+    if (els.defaultQualitySelect) els.defaultQualitySelect.value = defQual;
+    const savedView = localStorage.getItem(STORAGE_KEYS.STREAM_VIEW) || 'table';
+    state.streamViewMode = savedView;
+    els.streamViewToggle?.querySelectorAll('.view-toggle-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.streamView === savedView);
+    });
     if (els.subdlApiKeyInput) els.subdlApiKeyInput.value = localStorage.getItem(STORAGE_KEYS.SUBDL_KEY) || '';
   } catch {
     applySubtitleSize('sub-md');
   }
   setSubtitlesEnabled(false);
   getConnectionBudgetInfo();
+  applyAdminVisibility();
 
+  await initAuthAndSync();
   await refreshActiveTorrents();
 
   const pathMatch = window.location.pathname.match(/\/(?:es\/)?([a-fA-F0-9]{40})$/);
   const params = new URLSearchParams(window.location.search);
+  const authError = params.get('auth_error');
+  if (authError) {
+    showToast(`⚠ Error OAuth: ${authError}`);
+    window.history.replaceState({}, '', '/');
+  }
   const querySource = params.get('magnet') || params.get('hash');
 
   if (pathMatch) {

@@ -52,6 +52,17 @@
                 android:focusable="true" />
 
             <Button
+                android:id="@+id/btnFavorites"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:text="⭐ Mis Listas"
+                android:textColor="#FFFFFF"
+                android:background="@drawable/btn_focus_bg"
+                android:paddingHorizontal="12dp"
+                android:layout_marginEnd="8dp"
+                android:focusable="true" />
+
+            <Button
                 android:id="@+id/btnLibrary"
                 android:layout_width="wrap_content"
                 android:layout_height="40dp"
@@ -79,6 +90,17 @@
                 android:layout_height="40dp"
                 android:text="🔍 Buscar"
                 android:textColor="#FFFFFF"
+                android:background="@drawable/btn_focus_bg"
+                android:paddingHorizontal="12dp"
+                android:layout_marginEnd="8dp"
+                android:focusable="true" />
+
+            <Button
+                android:id="@+id/btnAccount"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:text="👤 Cuenta"
+                android:textColor="#FDE68A"
                 android:background="@drawable/btn_focus_bg"
                 android:paddingHorizontal="12dp"
                 android:layout_marginEnd="8dp"

@@ -62,6 +62,9 @@
             📂 .torrent
             <input type="file" id="topFileInput" accept=".torrent" hidden />
           </label>
+          <button type="button" id="accountBtn" class="btn btn-primary btn-sm" title="Cuenta y sincronización">
+            👤 Iniciar sesión
+          </button>
         </div>
       </header>
 
@@ -221,6 +224,12 @@
                 <div class="connection-bar">
                   <div class="connection-controls-strip">
                     <span id="connectionInfoBadge" class="conn-badge">📶 Conexión: Auto</span>
+                    <select id="qualityFilterSelect" class="select-input select-xs" title="Filtrar por calidad">
+                      <option value="1080p" selected>🎬 Calidad: 1080p</option>
+                      <option value="4k">💎 Calidad: 4K / UHD</option>
+                      <option value="hdr">⚡ Calidad: HDR / DV</option>
+                      <option value="all">✨ Calidad: Todas (1080p+)</option>
+                    </select>
                     <select id="connectionProfileSelect" class="select-input select-xs" title="Perfil de conexión">
                       <option value="auto" selected>Auto (según red)</option>
                       <option value="slow">Lenta (ideal 1 – 1.6 GB)</option>
@@ -244,18 +253,15 @@
                       <option value="fr">🇫🇷 Francés</option>
                       <option value="ja">🇯🇵 Japonés</option>
                     </select>
-                  </div>
-
-                  <div class="quality-tabs" id="qualityTabsRow">
-                    <button type="button" class="qual-tab active" data-qual-tab="all">✨ Todas (1080p+) <span class="tab-count" id="qCountAll">0</span></button>
-                    <button type="button" class="qual-tab" data-qual-tab="1080p">🎬 1080p <span class="tab-count" id="qCount1080">0</span></button>
-                    <button type="button" class="qual-tab" data-qual-tab="4k">💎 4K <span class="tab-count" id="qCount4k">0</span></button>
-                    <button type="button" class="qual-tab" data-qual-tab="hdr">⚡ HDR <span class="tab-count" id="qCountHdr">0</span></button>
+                    <div class="view-mode-toggle" id="streamViewToggle" role="group" aria-label="Vista de fuentes">
+                      <button type="button" class="view-toggle-btn active" data-stream-view="table" title="Vista en tabla">📋 Tabla</button>
+                      <button type="button" class="view-toggle-btn" data-stream-view="cards" title="Vista en cuadros">🃏 Cuadros</button>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div id="streamsList" class="streams-grid"></div>
+              <div id="streamsList" class="streams-table-wrap"></div>
 
               <div class="manual-stream-box">
                 <div class="muted small">¿Ya tienes un enlace Magnet o InfoHash?</div>
@@ -388,6 +394,21 @@
             <p class="subtitle">
               Elige qué idiomas de <strong>audio</strong> y de <strong>subtítulos</strong> quieres ver en el reproductor y en OpenSubtitles. Si desmarcas todos, se mostrarán todos los idiomas disponibles.
             </p>
+          </div>
+
+          <div class="settings-card">
+            <div class="settings-card-header">
+              <div>
+                <h3>🎬 Calidad predeterminada de fuentes</h3>
+                <p class="muted small">Al abrir una película o serie, se filtrarán automáticamente las fuentes por esta calidad (por defecto 1080p).</p>
+              </div>
+              <select id="defaultQualitySelect" class="select-input select-xs">
+                <option value="1080p" selected>🎬 1080p (Recomendado)</option>
+                <option value="4k">💎 4K / UHD</option>
+                <option value="hdr">⚡ HDR / DV</option>
+                <option value="all">✨ Todas (1080p+)</option>
+              </select>
+            </div>
           </div>
 
           <div class="settings-card">
@@ -753,6 +774,97 @@
           <button type="button" id="tvFwdBtn" class="btn btn-secondary btn-sm">+30s ⏩</button>
           <button type="button" id="tvStopBtn" class="btn btn-danger btn-sm">⏹ Detener</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Cuenta, Registro, Google OAuth y Sincronización -->
+  <div id="authModal" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:480px">
+      <div class="modal-header">
+        <div>
+          <h3 id="authModalTitle">👤 Mi Cuenta trocoTV</h3>
+          <div class="muted small" id="authModalSubtitle">Guarda y sincroniza tus favoritos, playlist y preferencias entre Web, APK y Escritorio.</div>
+        </div>
+        <button type="button" id="closeAuthModalBtn" class="icon-btn">✕</button>
+      </div>
+
+      <!-- Vista Invitado (Login / Registro) -->
+      <div id="authGuestPane" style="display:flex;flex-direction:column;gap:12px">
+        <div class="auth-tabs">
+          <button type="button" class="auth-tab active" data-auth-tab="login">Iniciar sesión</button>
+          <button type="button" class="auth-tab" data-auth-tab="register">Crear cuenta</button>
+        </div>
+
+        <form id="authForm" style="display:flex;flex-direction:column;gap:10px">
+          <input type="text" id="authNameInput" class="auth-input hidden" placeholder="Tu nombre completo" autocomplete="name" />
+          <input type="email" id="authEmailInput" class="auth-input" placeholder="Correo electrónico" autocomplete="email" required />
+          <input type="password" id="authPasswordInput" class="auth-input" placeholder="Contraseña (mín. 6 caracteres)" autocomplete="current-password" required minlength="6" />
+          <div id="authErrorMsg" class="auth-error hidden"></div>
+          <button type="submit" id="authSubmitBtn" class="btn btn-primary" style="width:100%">Iniciar sesión</button>
+        </form>
+
+        <div class="auth-divider"><span>o continúa con</span></div>
+
+        <a href="/api/auth/google" id="googleOAuthBtn" class="btn btn-secondary google-btn">
+          <span>🔵</span> Continuar con Google
+        </a>
+
+        <p class="muted small" style="text-align:center;margin:0">
+          La primera cuenta registrada en el servidor obtiene permisos de <strong>Administrador</strong>.
+        </p>
+      </div>
+
+      <!-- Vista Usuario Autenticado -->
+      <div id="authUserPane" class="hidden" style="display:flex;flex-direction:column;gap:12px">
+        <div class="user-profile-card">
+          <div class="user-avatar" id="userAvatarBadge">U</div>
+          <div style="min-width:0;flex:1">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <strong id="userNameDisplay">Usuario</strong>
+              <span id="userRoleBadge" class="section-badge">Usuario</span>
+            </div>
+            <div id="userEmailDisplay" class="muted small" style="overflow:hidden;text-overflow:ellipsis"></div>
+          </div>
+        </div>
+
+        <div class="user-prefs-box">
+          <div class="small" style="font-weight:600;margin-bottom:4px">🎛️ Mis preferencias sincronizadas</div>
+          <div class="user-pref-row">
+            <label for="userDefaultQualitySelect" class="muted small">Calidad predeterminada:</label>
+            <select id="userDefaultQualitySelect" class="select-input select-xs">
+              <option value="1080p">🎬 1080p</option>
+              <option value="4k">💎 4K / UHD</option>
+              <option value="hdr">⚡ HDR / DV</option>
+              <option value="all">✨ Todas (1080p+)</option>
+            </select>
+          </div>
+          <div class="user-pref-row">
+            <label for="userConnProfileSelect" class="muted small">Perfil de conexión:</label>
+            <select id="userConnProfileSelect" class="select-input select-xs">
+              <option value="auto">Auto</option>
+              <option value="slow">Lenta (1–1.6 GB)</option>
+              <option value="medium">Media (1–2.5 GB)</option>
+              <option value="fast">Rápida (1–5 GB)</option>
+              <option value="unlimited">Sin límite</option>
+            </select>
+          </div>
+          <div class="user-pref-row">
+            <label for="userPriorityLangSelect" class="muted small">Idioma prioritario:</label>
+            <select id="userPriorityLangSelect" class="select-input select-xs">
+              <option value="">Cualquiera</option>
+              <option value="es">🇪🇸 Español / Latino</option>
+              <option value="lat">🇲🇽 Latino</option>
+              <option value="en">🇬🇧 Inglés</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" id="syncNowBtn" class="btn btn-primary btn-sm" style="flex:1">🔄 Sincronizar ahora</button>
+          <button type="button" id="logoutBtn" class="btn btn-danger btn-sm">Cerrar sesión</button>
+        </div>
+        <div id="syncStatusText" class="muted small" style="text-align:center">Sincronización automática activa</div>
       </div>
     </div>
   </div>

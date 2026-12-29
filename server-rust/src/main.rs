@@ -1,3 +1,4 @@
+mod auth;
 mod catalog;
 mod dlna;
 
@@ -1769,6 +1770,21 @@ async fn main() {
         });
     }
 
+    let db_path = std::env::var("DB_PATH")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| saved_dir.join("trocotv.db"));
+    let auth_store = auth::AuthStore::open(&db_path);
+
+    let auth_router = Router::new()
+        .route("/api/auth/me", get(auth::auth_me))
+        .route("/api/auth/register", post(auth::auth_register))
+        .route("/api/auth/login", post(auth::auth_login))
+        .route("/api/auth/logout", post(auth::auth_logout))
+        .route("/api/auth/google", get(auth::auth_google_start))
+        .route("/api/auth/google/callback", get(auth::auth_google_callback))
+        .route("/api/user/sync", get(auth::get_user_sync).put(auth::put_user_sync))
+        .with_state(auth_store);
+
     let app = Router::new()
         .route("/api/health", get(health))
         .route("/api/torrents", get(list_torrents).post(add_torrent_json))
@@ -1807,15 +1823,17 @@ async fn main() {
         .route("/api/dlna/status", post(dlna_status_handler))
         .route("/es/:infoHash", get(spa_index))
         .nest_service("/", ServeDir::new(&public_dir))
-        .layer(CorsLayer::permissive())
-        .with_state(state);
+        .with_state(state)
+        .merge(auth_router)
+        .layer(CorsLayer::permissive());
 
     let bind_addr = format!("{}:{}", host, port);
     let lan_ip = dlna::get_local_lan_ip();
     println!("\n🦀 trocoTV Rust Backend activo en: http://localhost:{}", port);
     println!("📡 Red local (TV / Proyector): http://{}:{}", lan_ip, port);
     println!("⚡ Modo Bajo Disco: {} (TTL inactivo: {} min)", if low_disk_mode { "ACTIVO" } else { "DESACTIVADO" }, idle_ttl_minutes);
-    println!("💾 Descargas locales: {}\n", saved_dir.display());
+    println!("💾 Descargas locales: {}", saved_dir.display());
+    println!("🗄️  Base de datos SQLite: {}\n", db_path.display());
 
     let listener = tokio::net::TcpListener::bind(&bind_addr).await.expect("No se pudo abrir el puerto");
     axum::serve(listener, app).await.expect("Error en el servidor HTTP");

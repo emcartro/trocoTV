@@ -10,8 +10,10 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import android.text.InputType
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
@@ -26,6 +28,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvSectionTitle: TextView
     private lateinit var recyclerGrid: RecyclerView
     private lateinit var btnServer: Button
+    private lateinit var btnAccount: Button
     private val items = mutableListOf<CatalogItem>()
     private lateinit var adapter: PosterAdapter
 
@@ -36,6 +39,7 @@ class MainActivity : AppCompatActivity() {
         tvSectionTitle = findViewById(R.id.tvSectionTitle)
         recyclerGrid = findViewById(R.id.recyclerGrid)
         btnServer = findViewById(R.id.btnServer)
+        btnAccount = findViewById(R.id.btnAccount)
 
         recyclerGrid.layoutManager = GridLayoutManager(this, computeGridColumns(resources.configuration))
         adapter = PosterAdapter(items) { item -> onItemClicked(item) }
@@ -43,12 +47,15 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnMovies).setOnClickListener { loadCatalog("movie", "top", "Películas populares") }
         findViewById<Button>(R.id.btnSeries).setOnClickListener { loadCatalog("series", "top", "Series populares") }
+        findViewById<Button>(R.id.btnFavorites).setOnClickListener { loadSyncedLists() }
         findViewById<Button>(R.id.btnLibrary).setOnClickListener { loadLocalLibrary() }
         findViewById<Button>(R.id.btnMagnet).setOnClickListener { showMagnetDialog() }
         findViewById<Button>(R.id.btnSearch).setOnClickListener { showSearchDialog() }
+        btnAccount.setOnClickListener { showAccountDialog() }
         btnServer.setOnClickListener { showServerDialog() }
 
         updateServerButtonLabel()
+        updateAccountButtonLabel()
         loadCatalog("movie", "top", "Películas populares")
     }
 
@@ -64,6 +71,134 @@ class MainActivity : AppCompatActivity() {
     private fun updateServerButtonLabel() {
         val url = ApiClient.getServerUrl(this).removePrefix("http://").removePrefix("https://")
         btnServer.text = "⚙ $url"
+    }
+
+    private fun updateAccountButtonLabel() {
+        val name = ApiClient.getUserName(this)
+        btnAccount.text = if (!name.isNullOrBlank()) "👤 ${name.split(" ").first()}" else "👤 Cuenta"
+    }
+
+    private fun showAccountDialog() {
+        val token = ApiClient.getAuthToken(this)
+        if (!token.isNullOrBlank()) {
+            val name = ApiClient.getUserName(this) ?: "Usuario"
+            val defQual = ApiClient.getDefaultQuality(this)
+            AlertDialog.Builder(this)
+                .setTitle("👤 $name")
+                .setMessage("Sesión sincronizada con el servidor.\nCalidad predeterminada: $defQual")
+                .setPositiveButton("🔄 Sincronizar listas") { _, _ -> loadSyncedLists() }
+                .setNegativeButton("Cerrar sesión") { _, _ ->
+                    ApiClient.setAuthSession(this, null, null)
+                    updateAccountButtonLabel()
+                    Toast.makeText(this, "Sesión cerrada", Toast.LENGTH_SHORT).show()
+                }
+                .setNeutralButton("Cerrar", null)
+                .show()
+            return
+        }
+
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 8)
+        }
+        val emailInput = EditText(this).apply {
+            hint = "Correo electrónico"
+            inputType = InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        }
+        val passInput = EditText(this).apply {
+            hint = "Contraseña"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        layout.addView(emailInput)
+        layout.addView(passInput)
+
+        AlertDialog.Builder(this)
+            .setTitle("Iniciar sesión y sincronizar")
+            .setView(layout)
+            .setPositiveButton("Entrar") { _, _ ->
+                val email = emailInput.text.toString().trim()
+                val pass = passInput.text.toString()
+                if (email.isNotEmpty() && pass.isNotEmpty()) {
+                    loginAndSync(email, pass)
+                }
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun loginAndSync(email: String, password: String) {
+        val base = ApiClient.getServerUrl(this)
+        lifecycleScope.launch {
+            try {
+                val payload = JSONObject().put("email", email).put("password", password)
+                val resp = ApiClient.postJson("$base/api/auth/login", payload)
+                val token = resp.optString("token", "")
+                val user = resp.optJSONObject("user")
+                if (token.isEmpty() || user == null) {
+                    val err = resp.optString("error", "Credenciales incorrectas")
+                    Toast.makeText(this@MainActivity, err, Toast.LENGTH_LONG).show()
+                    return@launch
+                }
+                val name = user.optString("name", email)
+                ApiClient.setAuthSession(this@MainActivity, token, name)
+                updateAccountButtonLabel()
+                Toast.makeText(this@MainActivity, "✅ Sesión iniciada: $name", Toast.LENGTH_SHORT).show()
+                loadSyncedLists()
+            } catch (e: Exception) {
+                Toast.makeText(this@MainActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun loadSyncedLists() {
+        val token = ApiClient.getAuthToken(this)
+        if (token.isNullOrBlank()) {
+            Toast.makeText(this, "Inicia sesión en 👤 Cuenta para sincronizar tus favoritos y listas", Toast.LENGTH_LONG).show()
+            showAccountDialog()
+            return
+        }
+        tvSectionTitle.text = "Sincronizando tus listas..."
+        val base = ApiClient.getServerUrl(this)
+        lifecycleScope.launch {
+            try {
+                val data = ApiClient.getJson("$base/api/user/sync", token)
+                val prefs = data.optJSONObject("prefs")
+                val defQual = prefs?.optString("defaultQuality", "1080p") ?: "1080p"
+                if (defQual.isNotBlank()) ApiClient.setDefaultQuality(this@MainActivity, defQual)
+
+                items.clear()
+                val seen = HashSet<String>()
+                fun appendList(arrName: String, badge: String) {
+                    val arr = data.optJSONArray(arrName) ?: return
+                    for (i in 0 until arr.length()) {
+                        val m = arr.getJSONObject(i)
+                        val id = m.optString("id")
+                        val type = m.optString("type", "movie")
+                        if (id.isEmpty() || !seen.add("$type:$id")) continue
+                        items.add(
+                            CatalogItem(
+                                id = id,
+                                type = type,
+                                name = m.optString("name"),
+                                poster = m.optString("poster"),
+                                subtitle = "$badge ${m.optString("year", "")}".trim()
+                            )
+                        )
+                    }
+                }
+                appendList("favorites", "⭐")
+                appendList("watchlist", "📌")
+                adapter.notifyDataSetChanged()
+                tvSectionTitle.text = if (items.isEmpty()) {
+                    "Tus listas sincronizadas están vacías (calidad: $defQual)"
+                } else {
+                    "Mis Favoritos y Para ver (${items.size}) · Calidad: $defQual"
+                }
+            } catch (e: Exception) {
+                tvSectionTitle.text = "No se pudo sincronizar"
+                Toast.makeText(this@MainActivity, "Error sync: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun loadCatalog(type: String, catalogId: String, title: String) {

@@ -23,7 +23,10 @@ data class CatalogItem(
 object ApiClient {
     private const val PREFS = "localwebtor_tv_prefs"
     private const val KEY_SERVER_URL = "server_url"
-    private const val DEFAULT_SERVER = "http://192.168.0.189:3000"
+    private const val KEY_AUTH_TOKEN = "auth_token"
+    private const val KEY_USER_NAME = "user_name"
+    private const val KEY_DEFAULT_QUALITY = "default_quality"
+    private const val DEFAULT_SERVER = "https://trocotv.emcartro.com"
 
     fun getServerUrl(ctx: Context): String {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -38,9 +41,40 @@ object ApiClient {
             .apply()
     }
 
-    suspend fun getJson(fullUrl: String): JSONObject = withContext(Dispatchers.IO) {
+    fun getAuthToken(ctx: Context): String? {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_AUTH_TOKEN, null)
+    }
+
+    fun getUserName(ctx: Context): String? {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_USER_NAME, null)
+    }
+
+    fun setAuthSession(ctx: Context, token: String?, userName: String?) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_AUTH_TOKEN, token)
+            .putString(KEY_USER_NAME, userName)
+            .apply()
+    }
+
+    fun getDefaultQuality(ctx: Context): String {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_DEFAULT_QUALITY, "1080p") ?: "1080p"
+    }
+
+    fun setDefaultQuality(ctx: Context, quality: String) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_DEFAULT_QUALITY, quality)
+            .apply()
+    }
+
+    suspend fun getJson(fullUrl: String, bearerToken: String? = null): JSONObject = withContext(Dispatchers.IO) {
         val conn = URL(fullUrl).openConnection() as HttpURLConnection
         conn.requestMethod = "GET"
+        if (!bearerToken.isNullOrBlank()) {
+            conn.setRequestProperty("Authorization", "Bearer $bearerToken")
+        }
         conn.connectTimeout = 10000
         conn.readTimeout = 15000
         try {
@@ -53,11 +87,14 @@ object ApiClient {
         }
     }
 
-    suspend fun postJson(fullUrl: String, payload: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+    suspend fun postJson(fullUrl: String, payload: JSONObject, bearerToken: String? = null): JSONObject = withContext(Dispatchers.IO) {
         val conn = URL(fullUrl).openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
         conn.doOutput = true
         conn.setRequestProperty("Content-Type", "application/json")
+        if (!bearerToken.isNullOrBlank()) {
+            conn.setRequestProperty("Authorization", "Bearer $bearerToken")
+        }
         conn.connectTimeout = 10000
         conn.readTimeout = 20000
         try {

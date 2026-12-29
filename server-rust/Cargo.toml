@@ -17,6 +17,9 @@ mime_guess = "2"
 bytes = "1"
 futures-util = "0.3"
 librqbit = "9.1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+sha2 = "0.10"
+rand = "0.8"
 
 [profile.release]
 opt-level = 3
