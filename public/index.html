@@ -127,11 +127,11 @@
             <button type="button" class="genre-pill" data-quick-genre="Fantasy">Fantasía</button>
             <button type="button" class="genre-pill" data-quick-genre="Romance">Romance</button>
           </div>
-          <button type="button" id="toggleFiltersBtn" class="btn btn-secondary btn-sm">🎛 Filtros</button>
+          <button type="button" id="toggleFiltersBtn" class="btn btn-primary btn-sm">🎛 Ocultar filtros</button>
         </div>
 
-        <!-- Barra de filtros avanzados (plegable para mantener Inicio limpio) -->
-        <form id="catalogFilterForm" class="filter-bar hidden">
+        <!-- Barra de filtros avanzados (visible por defecto, ocultable) -->
+        <form id="catalogFilterForm" class="filter-bar">
           <select id="filterType" class="select-input" title="Tipo">
             <option value="all">Todo</option>
             <option value="movie">Películas</option>
@@ -162,9 +162,27 @@
           </select>
 
           <input type="text" id="filterYear" class="filter-field sm" placeholder="Año (2024 o 2015-2025)" autocomplete="off" />
+          <select id="filterMinRating" class="select-input" title="Puntuación mínima IMDb">
+            <option value="">IMDb: Cualquiera</option>
+            <option value="6">★ 6.0+</option>
+            <option value="7">★ 7.0+</option>
+            <option value="8">★ 8.0+</option>
+            <option value="8.5">★ 8.5+</option>
+          </select>
+          <select id="filterSort" class="select-input" title="Ordenar resultados">
+            <option value="popular">Orden: Relevancia</option>
+            <option value="rating">Mejor IMDb</option>
+            <option value="year-desc">Más recientes</option>
+            <option value="year-asc">Más antiguas</option>
+            <option value="title">Título (A–Z)</option>
+          </select>
           <input type="text" id="filterDirector" class="filter-field" placeholder="Director (ej. Nolan)" autocomplete="off" />
           <input type="text" id="filterActor" class="filter-field" placeholder="Actor / Actriz" autocomplete="off" />
           <input type="text" id="filterCountry" class="filter-field sm" placeholder="País (ej. España, EEUU)" autocomplete="off" />
+          <label class="filter-check-pill" title="Ocultar títulos ya marcados como vistos">
+            <input type="checkbox" id="filterHideWatched" />
+            <span>Ocultar vistas</span>
+          </label>
 
           <div class="filter-actions">
             <button type="submit" class="btn btn-primary btn-sm">Filtrar</button>
@@ -281,29 +299,90 @@
             </div>
           </div>
           <div class="category-page-controls">
-            <select id="categoryGenreSelect" class="select-input select-xs" title="Filtrar esta categoría por género">
-              <option value="">Todos los géneros</option>
-              <option value="Action">Acción</option>
-              <option value="Adventure">Aventura</option>
-              <option value="Animation">Animación</option>
-              <option value="Biography">Biografía</option>
-              <option value="Comedy">Comedia</option>
-              <option value="Crime">Crimen</option>
-              <option value="Documentary">Documental</option>
-              <option value="Drama">Drama</option>
-              <option value="Family">Familia</option>
-              <option value="Fantasy">Fantasía</option>
-              <option value="History">Historia</option>
-              <option value="Horror">Terror</option>
-              <option value="Music">Música</option>
-              <option value="Mystery">Misterio</option>
-              <option value="Romance">Romance</option>
-              <option value="Sci-Fi">Ciencia Ficción</option>
-              <option value="Thriller">Suspenso</option>
-              <option value="War">Bélica</option>
-              <option value="Western">Western</option>
-            </select>
+            <button type="button" id="categoryFiltersToggleBtn" class="btn btn-primary btn-sm">🎛 Ocultar filtros</button>
           </div>
+        </div>
+
+        <!-- Barra de filtros de categoría (visible por defecto, ocultable) -->
+        <div id="categoryFilterBar" class="filter-bar">
+          <select id="categoryGenreSelect" class="select-input" title="Filtrar por género">
+            <option value="">Todos los géneros</option>
+            <option value="Action">Acción</option>
+            <option value="Adventure">Aventura</option>
+            <option value="Animation">Animación</option>
+            <option value="Biography">Biografía</option>
+            <option value="Comedy">Comedia</option>
+            <option value="Crime">Crimen</option>
+            <option value="Documentary">Documental</option>
+            <option value="Drama">Drama</option>
+            <option value="Family">Familia</option>
+            <option value="Fantasy">Fantasía</option>
+            <option value="History">Historia</option>
+            <option value="Horror">Terror</option>
+            <option value="Music">Música</option>
+            <option value="Mystery">Misterio</option>
+            <option value="Romance">Romance</option>
+            <option value="Sci-Fi">Ciencia Ficción</option>
+            <option value="Thriller">Suspenso</option>
+            <option value="War">Bélica</option>
+            <option value="Western">Western</option>
+          </select>
+
+          <select id="categoryYearPreset" class="select-input" title="Filtrar por año o década">
+            <option value="">Año: Todos</option>
+            <option value="2025">2025</option>
+            <option value="2024">2024</option>
+            <option value="2020-2025">2020 – 2025</option>
+            <option value="2010-2019">2010s</option>
+            <option value="2000-2009">2000s</option>
+            <option value="1990-1999">90s</option>
+            <option value="1900-1989">Clásicos (&lt;1990)</option>
+          </select>
+
+          <input type="text" id="categoryYearInput" class="filter-field sm" placeholder="Año exacto (ej. 2018-2024)" autocomplete="off" />
+
+          <select id="categorySortSelect" class="select-input" title="Ordenar por">
+            <option value="popular">Orden: Popularidad</option>
+            <option value="rating">Mejor IMDb</option>
+            <option value="year-desc">Más recientes</option>
+            <option value="year-asc">Más antiguas</option>
+            <option value="title">Título (A–Z)</option>
+          </select>
+
+          <select id="categoryMinRatingSelect" class="select-input" title="Puntuación mínima IMDb">
+            <option value="">IMDb: Cualquiera</option>
+            <option value="6">★ 6.0+</option>
+            <option value="7">★ 7.0+</option>
+            <option value="8">★ 8.0+</option>
+            <option value="8.5">★ 8.5+</option>
+          </select>
+
+          <select id="categoryCountrySelect" class="select-input" title="País / Región">
+            <option value="">País: Todos</option>
+            <option value="united states">Estados Unidos</option>
+            <option value="spain">España</option>
+            <option value="mexico">México</option>
+            <option value="colombia">Colombia</option>
+            <option value="united kingdom">Reino Unido</option>
+            <option value="south korea">Corea del Sur</option>
+            <option value="japan">Japón</option>
+            <option value="france">Francia</option>
+            <option value="italy">Italia</option>
+            <option value="germany">Alemania</option>
+            <option value="canada">Canadá</option>
+            <option value="argentina">Argentina</option>
+            <option value="brazil">Brasil</option>
+            <option value="india">India</option>
+          </select>
+
+          <input type="text" id="categoryPersonInput" class="filter-field" placeholder="Director o Actor..." autocomplete="off" />
+
+          <label class="filter-check-pill" title="Ocultar títulos que ya marcaste como vistos">
+            <input type="checkbox" id="categoryHideWatchedCb" />
+            <span>Ocultar vistas</span>
+          </label>
+
+          <button type="button" id="categoryResetFiltersBtn" class="btn btn-secondary btn-sm">Limpiar</button>
         </div>
 
         <div id="categoryGrid" class="poster-grid"></div>
@@ -489,15 +568,37 @@
       <section id="libraryView" class="view-section hidden">
         <div class="library-header">
           <div>
-            <h1>Mi Biblioteca</h1>
+            <h1>Mi Lista</h1>
             <p class="subtitle" style="margin-bottom:0">Tus favoritos, lista para ver, historial de vistas y descargas guardadas en local.</p>
           </div>
-          <div class="library-tabs" id="libraryTabs">
-            <button type="button" class="lib-tab active" data-lib-tab="favorites">⭐ Favoritos <span id="countFav" class="tab-count">0</span></button>
-            <button type="button" class="lib-tab" data-lib-tab="watchlist">📌 Para ver <span id="countWatchlist" class="tab-count">0</span></button>
-            <button type="button" class="lib-tab" data-lib-tab="watched">✓ Vistas <span id="countWatched" class="tab-count">0</span></button>
-            <button type="button" class="lib-tab" data-lib-tab="downloads">💾 Descargas locales <span id="countDownloads" class="tab-count">0</span></button>
+          <div class="library-header-right">
+            <div class="library-tabs" id="libraryTabs">
+              <button type="button" class="lib-tab active" data-lib-tab="favorites">⭐ Favoritos <span id="countFav" class="tab-count">0</span></button>
+              <button type="button" class="lib-tab" data-lib-tab="watchlist">📌 Para ver <span id="countWatchlist" class="tab-count">0</span></button>
+              <button type="button" class="lib-tab" data-lib-tab="watched">✓ Vistas <span id="countWatched" class="tab-count">0</span></button>
+              <button type="button" class="lib-tab" data-lib-tab="downloads">💾 Descargas locales <span id="countDownloads" class="tab-count">0</span></button>
+            </div>
+            <button type="button" id="libraryFiltersToggleBtn" class="btn btn-primary btn-sm">🎛 Ocultar filtros</button>
           </div>
+        </div>
+
+        <!-- Barra de filtros de Mi Lista (visible por defecto, ocultable) -->
+        <div id="libraryFilterBar" class="filter-bar">
+          <input type="search" id="libSearchInput" class="filter-field" placeholder="Buscar en Mi Lista o descargas..." autocomplete="off" />
+          <select id="libTypeSelect" class="select-input" title="Filtrar por tipo">
+            <option value="all">Tipo: Todo</option>
+            <option value="movie">Películas</option>
+            <option value="series">Series</option>
+          </select>
+          <input type="text" id="libYearInput" class="filter-field sm" placeholder="Año (ej. 2024 o 2015-2025)" autocomplete="off" />
+          <select id="libSortSelect" class="select-input" title="Ordenar Mi Lista">
+            <option value="recent">Orden: Agregado reciente</option>
+            <option value="rating">Mejor IMDb</option>
+            <option value="year-desc">Más recientes</option>
+            <option value="year-asc">Más antiguas</option>
+            <option value="title">Título (A–Z)</option>
+          </select>
+          <button type="button" id="libResetFiltersBtn" class="btn btn-secondary btn-sm">Limpiar</button>
         </div>
 
         <div id="libFavoritesPanel" class="lib-panel">
