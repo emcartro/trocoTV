@@ -39,6 +39,14 @@
             <span class="nav-icon">🏛</span>
             <span class="nav-label">Clásicos</span>
           </button>
+          <button type="button" class="nav-item" data-category-nav="rtvc-movies" title="RTVCPlay — Cine y Series de Colombia">
+            <span class="nav-icon">🇨🇴</span>
+            <span class="nav-label">RTVCPlay</span>
+          </button>
+          <button type="button" class="nav-item" data-view="livetv" title="TV en Vivo (Señal Colombia, Canal Institucional, M3U)">
+            <span class="nav-icon">📡</span>
+            <span class="nav-label">TV en Vivo</span>
+          </button>
           <button type="button" class="nav-item" data-view="library" title="Mi Lista (Favoritos, Para ver, Vistas, Descargas)">
             <span class="nav-icon">📚</span>
             <span class="nav-label">Mi Lista</span>
@@ -285,6 +293,24 @@
             <button type="button" class="carousel-arrow right" data-scroll-target="archiveMoviesRow" data-dir="1" aria-label="Desplazar derecha">›</button>
           </div>
         </div>
+
+        <!-- RTVCPlay (Cine y Series Colombianas gratis) -->
+        <div class="catalog-section">
+          <div class="section-header clickable" data-category-key="rtvc-movies" role="button" tabindex="0" title="Ver catálogo de RTVCPlay">
+            <h2>RTVCPlay — Cine Colombiano <span class="section-chevron">›</span></h2>
+            <div class="section-header-right">
+              <span class="section-badge">rtvcplay.co · Gratis</span>
+              <span class="section-see-all">Ver todo →</span>
+            </div>
+          </div>
+          <div class="carousel-wrap">
+            <button type="button" class="carousel-arrow left" data-scroll-target="rtvcMoviesRow" data-dir="-1" aria-label="Desplazar izquierda">‹</button>
+            <div id="rtvcMoviesRow" class="poster-row">
+              <div class="row-loading"><div class="troco-loader"><div class="troco-loader-emblem"><span class="troco-signal-ring"></span><span class="troco-signal-ring delay"></span><img src="/assets/logo-icon.png" alt="trocoTV" class="troco-loader-img" /></div><div class="troco-loader-text">Cargando<span class="troco-dots"><span>.</span><span>.</span><span>.</span></span></div></div></div>
+            </div>
+            <button type="button" class="carousel-arrow right" data-scroll-target="rtvcMoviesRow" data-dir="1" aria-label="Desplazar derecha">›</button>
+          </div>
+        </div>
       </section>
 
       <!-- VISTA 1B: PÁGINA DE CATEGORÍA / SECCIÓN -->
@@ -307,6 +333,13 @@
 
         <!-- Barra de filtros de categoría (visible por defecto, ocultable) -->
         <div id="categoryFilterBar" class="filter-bar">
+          <select id="rtvcSectionSelect" class="select-input hidden" title="Sección de RTVCPlay">
+            <option value="peliculas-ficcion">🇨🇴 Películas de ficción</option>
+            <option value="documentales">🎥 Documentales</option>
+            <option value="series-ficcion">📺 Series colombianas</option>
+            <option value="infantil">🧸 Infantil</option>
+          </select>
+
           <select id="categoryGenreSelect" class="select-input" title="Filtrar por género">
             <option value="">Todos los géneros</option>
             <option value="Action">Acción</option>
@@ -393,6 +426,58 @@
         <div id="categoryLoadMoreWrap" class="category-load-more hidden">
           <button type="button" id="categoryLoadMoreBtn" class="btn btn-primary">Cargar más títulos</button>
         </div>
+      </section>
+
+      <!-- VISTA 1C: TV EN VIVO (RTVC + Canales Abiertos + M3U Personalizado) -->
+      <section id="livetvView" class="view-section hidden">
+        <div class="category-page-header">
+          <div class="category-page-left">
+            <div class="category-title-group">
+              <h1>📡 TV en Vivo</h1>
+              <div class="category-meta-row">
+                <span class="live-pill">● EN VIVO</span>
+                <span id="livetvCount" class="muted small">Señal Colombia, Canal Institucional y canales abiertos</span>
+              </div>
+            </div>
+          </div>
+          <div class="category-page-controls">
+            <button type="button" id="livetvFiltersToggleBtn" class="btn btn-primary btn-sm">🎛 Ocultar filtros</button>
+          </div>
+        </div>
+
+        <!-- Selector rápido de país / fuente -->
+        <div class="genre-strip-bar">
+          <div class="genre-pills-scroll" id="livetvSourcePills">
+            <button type="button" class="genre-pill active" data-livetv-source="co">🇨🇴 Colombia (RTVC)</button>
+            <button type="button" class="genre-pill" data-livetv-source="tdt">📺 TDTChannels</button>
+            <button type="button" class="genre-pill" data-livetv-source="spa">🌎 Español</button>
+            <button type="button" class="genre-pill" data-livetv-source="movies">🎬 Cine</button>
+            <button type="button" class="genre-pill" data-livetv-source="news">🗞 Noticias</button>
+            <button type="button" class="genre-pill" data-livetv-source="docs">🌍 Documentales</button>
+            <button type="button" class="genre-pill" data-livetv-source="es">🇪🇸 España</button>
+            <button type="button" class="genre-pill" data-livetv-source="mx">🇲🇽 México</button>
+            <button type="button" class="genre-pill" data-livetv-source="ar">🇦🇷 Argentina</button>
+            <button type="button" class="genre-pill" data-livetv-source="us">🇺🇸 EEUU</button>
+          </div>
+        </div>
+
+        <!-- Listas M3U guardadas por el usuario -->
+        <div id="savedM3uPlaylistsBar" class="genre-strip-bar hidden" style="margin-top:-8px"></div>
+
+        <!-- Barra de filtros de TV en Vivo (visible por defecto, ocultable) -->
+        <div id="livetvFilterBar" class="filter-bar">
+          <input type="search" id="livetvSearchInput" class="filter-field" placeholder="Buscar canal (ej. Señal Colombia, Noticias...)" autocomplete="off" />
+          <select id="livetvGroupSelect" class="select-input" title="Categoría de canal">
+            <option value="">Categoría: Todas</option>
+          </select>
+          <form id="customM3uForm" class="inline-form" style="flex:1 1 380px;margin:0;flex-wrap:wrap">
+            <input type="text" id="customM3uNameInput" class="filter-field sm" placeholder="Nombre de lista (ej. Mi IPTV)" autocomplete="off" style="max-width:170px" />
+            <input type="url" id="customM3uInput" class="filter-field" placeholder="URL de lista .m3u / .m3u8..." autocomplete="off" required />
+            <button type="submit" class="btn btn-primary btn-sm">💾 Guardar y cargar</button>
+          </form>
+        </div>
+
+        <div id="livetvGrid" class="tv-channels-grid"></div>
       </section>
 
       <!-- VISTA 2: DETALLE DE PELÍCULA / SERIE -->
@@ -731,6 +816,7 @@
               <h3>Conectando con peers y descargando metadatos...</h3>
               <p id="loadingHashText" class="muted"></p>
               <p id="loadingPeersText" class="muted small">Peers conectados: 0</p>
+              <button type="button" id="cancelMetadataBtn" class="btn btn-danger btn-sm" style="margin-top:8px">⏹ Cancelar y detener torrent</button>
             </div>
 
             <!-- Escenario del reproductor (soporta pantalla completa con controles personalizados) -->
@@ -750,6 +836,7 @@
                   </div>
                 </div>
                 <span id="probeOverlayText">Cargando pistas de audio y subtítulos...</span>
+                <button type="button" id="cancelProbeBtn" class="btn btn-danger btn-xs" style="margin-top:6px">⏹ Detener streaming</button>
               </div>
 
               <!-- Barra superior flotante sobre el video -->
@@ -760,6 +847,7 @@
                   <div id="overlaySubmeta" class="overlay-submeta"></div>
                 </div>
                 <div class="overlay-pills">
+                  <button type="button" id="overlayStopBtn" class="overlay-btn overlay-stop-btn" title="Detener reproducción y liberar torrent">⏹ Detener</button>
                   <button type="button" id="overlayCastBtn" class="overlay-btn" title="Enviar a cualquier TV (DLNA, Chromecast, AirPlay)">📺 TV</button>
                   <span id="overlaySpeedPill" class="telemetry-pill">⬇ 0 B/s</span>
                   <span id="overlayPeersPill" class="telemetry-pill">👥 0</span>

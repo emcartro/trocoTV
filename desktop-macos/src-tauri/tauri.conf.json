@@ -14,7 +14,7 @@
         "height": 860,
         "minWidth": 960,
         "minHeight": 640,
-        "backgroundColor": "#0c0b16",
+        "backgroundColor": "#f6efe2",
         "resizable": true
       }
     ],
@@ -28,7 +28,8 @@
     "icon": ["icons/icon.png"],
     "resources": {
       "../../server-rust/target/release/localwebtor-server": "bin/localwebtor-server",
-      "../../public/*": "public/"
+      "../../public/*": "public/",
+      "../../public/assets/*": "public/assets/"
     }
   }
 }

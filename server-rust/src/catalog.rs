@@ -1,13 +1,16 @@
 use axum::{
+    body::Body,
     extract::{Path, Query},
-    http::StatusCode,
-    response::IntoResponse,
+    http::{header, StatusCode},
+    response::{IntoResponse, Response},
     Json,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
-use std::time::Duration;
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+use tokio::sync::RwLock;
 
 const CINEMETA_BASE: &str = "https://v3-cinemeta.strem.io";
 const OPENSUBTITLES_BASE: &str = "https://opensubtitles-v3.strem.io";
@@ -985,5 +988,717 @@ pub async fn get_archive_stream(Path(identifier): Path<String>) -> impl IntoResp
             Err(e) => (StatusCode::BAD_GATEWAY, Json(json!({ "error": e.to_string() }))).into_response(),
         },
         _ => (StatusCode::BAD_GATEWAY, Json(json!({ "error": "No se pudo consultar Internet Archive" }))).into_response(),
+    }
+}
+
+// --- RTVCPlay (Cine, Series y Documentales públicos de Colombia - rtvcplay.co) ---
+
+#[derive(Deserialize)]
+pub struct RtvcCatalogQuery {
+    pub section: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct RtvcStreamQuery {
+    pub slug: Option<String>,
+}
+
+fn extract_json_object_after(html: &str, marker: &str) -> Option<Value> {
+    let start_idx = html.find(marker)? + marker.len();
+    let rest = &html[start_idx..];
+    let brace_offset = rest.find('{')?;
+    let bytes = rest[brace_offset..].as_bytes();
+    let mut depth: i32 = 0;
+    let mut in_str = false;
+    let mut escape = false;
+    for (i, &b) in bytes.iter().enumerate() {
+        if in_str {
+            if escape {
+                escape = false;
+            } else if b == b'\\' {
+                escape = true;
+            } else if b == b'"' {
+                in_str = false;
+            }
+            continue;
+        }
+        match b {
+            b'"' => in_str = true,
+            b'{' => depth += 1,
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    let slice = &rest[brace_offset..brace_offset + i + 1];
+                    return serde_json::from_str::<Value>(slice).ok();
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn collect_rtvc_productions(val: &Value, out: &mut Vec<Value>, seen: &mut HashSet<String>) {
+    match val {
+        Value::Object(map) => {
+            if let (Some(slug), Some(title)) = (
+                map.get("slug").and_then(|v| v.as_str()),
+                map.get("title").and_then(|v| v.as_str()),
+            ) {
+                let is_prod = map.get("content_type").and_then(|v| v.as_str()) == Some("production");
+                if is_prod && !slug.is_empty() && seen.insert(slug.to_string()) {
+                    let poster = map
+                        .get("image")
+                        .and_then(|img| img.get("poster"))
+                        .and_then(|p| p.get("path"))
+                        .and_then(|v| v.as_str())
+                        .or_else(|| {
+                            map.get("poster_audio")
+                                .and_then(|img| img.get("cover_podcast"))
+                                .and_then(|p| p.get("path"))
+                                .and_then(|v| v.as_str())
+                        })
+                        .unwrap_or("");
+                    let synopsis = map
+                        .get("micro_synopsis")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("");
+                    let category = map
+                        .get("category")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("RTVCPlay");
+                    let is_unitary = map.get("is_unitary").and_then(|v| v.as_bool()).unwrap_or(true);
+                    out.push(json!({
+                        "id": format!("rtvc:{}", slug),
+                        "rtvcSlug": slug,
+                        "type": if is_unitary { "movie" } else { "series" },
+                        "name": title,
+                        "poster": poster,
+                        "background": poster,
+                        "description": synopsis,
+                        "category": category,
+                        "genres": [category],
+                        "country": "Colombia",
+                        "source": "rtvcplay"
+                    }));
+                }
+            }
+            for v in map.values() {
+                collect_rtvc_productions(v, out, seen);
+            }
+        }
+        Value::Array(arr) => {
+            for item in arr {
+                collect_rtvc_productions(item, out, seen);
+            }
+        }
+        _ => {}
+    }
+}
+
+pub async fn get_rtvc_catalog(Query(q): Query<RtvcCatalogQuery>) -> impl IntoResponse {
+    let section = match q.section.as_deref().unwrap_or("peliculas-ficcion") {
+        "documentales" => "documentales",
+        "series-ficcion" => "series-ficcion",
+        "infantil" => "infantil",
+        _ => "peliculas-ficcion",
+    };
+
+    let url = format!("https://rtvcplay.co/{}", section);
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(14))
+        .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36")
+        .build()
+        .unwrap_or_default();
+
+    let Ok(resp) = client.get(&url).send().await else {
+        return (StatusCode::BAD_GATEWAY, Json(json!({ "error": "No se pudo conectar con RTVCPlay", "metas": [] }))).into_response();
+    };
+    let Ok(html) = resp.text().await else {
+        return (StatusCode::BAD_GATEWAY, Json(json!({ "error": "Error leyendo catálogo de RTVCPlay", "metas": [] }))).into_response();
+    };
+
+    let mut metas = Vec::new();
+    let mut seen = HashSet::new();
+    if let Some(state_json) = extract_json_object_after(&html, "__RTVCPLAY_STATE__ =")
+        .or_else(|| extract_json_object_after(&html, "__RTVCPLAY_STATE__="))
+        .or_else(|| extract_json_object_after(&html, "__PRELOADED_STATE__ ="))
+    {
+        collect_rtvc_productions(&state_json, &mut metas, &mut seen);
+    }
+
+    Json(json!({ "section": section, "metas": metas })).into_response()
+}
+
+pub async fn get_rtvc_stream(Query(q): Query<RtvcStreamQuery>) -> impl IntoResponse {
+    let Some(raw_slug) = q.slug.as_deref().map(|s| s.trim()).filter(|s| s.starts_with('/')) else {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Slug de RTVCPlay inválido" }))).into_response();
+    };
+    if raw_slug.contains("..") || raw_slug.contains("://") {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Slug inválido" }))).into_response();
+    }
+
+    let url = format!("https://rtvcplay.co{}", raw_slug);
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(14))
+        .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36")
+        .build()
+        .unwrap_or_default();
+
+    let Ok(resp) = client.get(&url).send().await else {
+        return (StatusCode::BAD_GATEWAY, Json(json!({ "error": "No se pudo conectar con RTVCPlay" }))).into_response();
+    };
+    let Ok(html) = resp.text().await else {
+        return (StatusCode::BAD_GATEWAY, Json(json!({ "error": "Error leyendo página de RTVCPlay" }))).into_response();
+    };
+
+    let mut main_stream = String::new();
+    let mut main_duration = String::new();
+    let mut trailer_stream = String::new();
+    let mut trailer_duration = String::new();
+    let mut episodes: Vec<Value> = Vec::new();
+
+    if let Some(state_json) = extract_json_object_after(&html, "__RTVCPLAY_STATE__ =")
+        .or_else(|| extract_json_object_after(&html, "__RTVCPLAY_STATE__="))
+    {
+        if let Some(cc) = state_json.get("content").and_then(|c| c.get("currentContent")) {
+            let tpl = cc
+                .get("base_url_hls")
+                .and_then(|v| v.as_str())
+                .filter(|s| s.contains("[node:field_asset_id]"))
+                .unwrap_or("https://streaming.rtvc.gov.co/RTVCPlay-vod/smil:[node:field_asset_id].smil/playlist.m3u8");
+
+            let build_hls = |asset_id: &str| -> String {
+                tpl.replace("[node:field_asset_id]", asset_id.trim())
+            };
+
+            if let Some(vid) = cc.get("video") {
+                if let Some(aid) = vid
+                    .get("assetid")
+                    .or_else(|| vid.get("asset_id"))
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty())
+                {
+                    main_stream = build_hls(aid);
+                }
+                if let Some(dur) = vid.get("duration").and_then(|v| v.as_str()) {
+                    main_duration = dur.to_string();
+                }
+            }
+
+            if let Some(tr) = cc.get("trailer") {
+                if let Some(aid) = tr
+                    .get("assetid")
+                    .or_else(|| tr.get("asset_id"))
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty())
+                {
+                    trailer_stream = build_hls(aid);
+                }
+                if let Some(dur) = tr.get("duration").and_then(|v| v.as_str()) {
+                    trailer_duration = dur.to_string();
+                }
+            }
+
+            // Collect series episodes if present in seasons -> chapters
+            if let Some(seasons) = cc.get("seasons").and_then(|v| v.as_array()) {
+                for (s_idx, season) in seasons.iter().enumerate() {
+                    let s_num = season
+                        .get("season_number")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or((s_idx + 1) as u64);
+                    if let Some(chapters) = season.get("chapters").and_then(|v| v.as_array()) {
+                        for (c_idx, ch) in chapters.iter().enumerate() {
+                            let aid = ch
+                                .get("assetid")
+                                .or_else(|| ch.get("asset_id"))
+                                .or_else(|| ch.get("video").and_then(|v| v.get("assetid")))
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("");
+                            if !aid.trim().is_empty() {
+                                let ch_title = ch
+                                    .get("title")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("Episodio");
+                                let ch_dur = ch
+                                    .get("duration")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("");
+                                let ep_num = ch
+                                    .get("chapter_number")
+                                    .and_then(|v| v.as_u64())
+                                    .unwrap_or((c_idx + 1) as u64);
+                                episodes.push(json!({
+                                    "season": s_num,
+                                    "episode": ep_num,
+                                    "title": ch_title,
+                                    "duration": ch_dur,
+                                    "streamUrl": build_hls(aid)
+                                }));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if main_stream.is_empty() && !episodes.is_empty() {
+        main_stream = episodes[0]
+            .get("streamUrl")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+    }
+
+    let extract_meta = |prop: &str| -> String {
+        let pat = format!("property=\"{}\" content=\"", prop);
+        if let Some(i) = html.find(&pat) {
+            let rest = &html[i + pat.len()..];
+            if let Some(e) = rest.find('"') {
+                return rest[..e].to_string();
+            }
+        }
+        String::new()
+    };
+
+    let og_title = extract_meta("og:title");
+    let og_desc = extract_meta("og:description");
+    let og_image = extract_meta("og:image");
+
+    if main_stream.is_empty() {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({
+                "error": "No se encontró stream HLS de la película completa en RTVCPlay (puede requerir abrir en rtvcplay.co)",
+                "pageUrl": url,
+                "trailerUrl": trailer_stream,
+                "title": og_title,
+                "description": og_desc,
+                "background": og_image
+            })),
+        )
+            .into_response();
+    }
+
+    Json(json!({
+        "ok": true,
+        "streamUrl": main_stream,
+        "duration": main_duration,
+        "trailerUrl": trailer_stream,
+        "trailerDuration": trailer_duration,
+        "episodes": episodes,
+        "pageUrl": url,
+        "title": og_title,
+        "description": og_desc,
+        "background": og_image
+    }))
+    .into_response()
+}
+
+// --- LIVE TV (RTVC Colombia + Public Free-to-Air M3U / IPTV-org + Custom M3U) ---
+
+#[derive(Deserialize)]
+pub struct LiveTvQuery {
+    pub source: Option<String>,
+    pub url: Option<String>,
+}
+
+fn extract_m3u_attr(line: &str, attr: &str) -> String {
+    let pat = format!("{}=\"", attr);
+    if let Some(i) = line.find(&pat) {
+        let rest = &line[i + pat.len()..];
+        if let Some(e) = rest.find('"') {
+            return rest[..e].trim().to_string();
+        }
+    }
+    String::new()
+}
+
+fn parse_m3u_channels(text: &str, default_group: &str, limit: usize) -> Vec<Value> {
+    let mut channels = Vec::new();
+    let mut seen_urls = HashSet::new();
+    let mut pending_meta: Option<(String, String, String)> = None;
+
+    for raw_line in text.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line.starts_with("#EXTINF:") {
+            let logo = extract_m3u_attr(line, "tvg-logo");
+            let mut group = extract_m3u_attr(line, "group-title");
+            if group.is_empty() {
+                group = default_group.to_string();
+            }
+            let name = line
+                .rsplit_once(',')
+                .map(|(_, n)| n.trim().to_string())
+                .unwrap_or_else(|| "Canal en vivo".to_string());
+            pending_meta = Some((name, logo, group));
+        } else if !line.starts_with('#') && (line.starts_with("http://") || line.starts_with("https://")) {
+            if let Some((name, logo, group)) = pending_meta.take() {
+                if seen_urls.insert(line.to_string()) {
+                    channels.push(json!({
+                        "name": name,
+                        "logo": logo,
+                        "group": group,
+                        "url": line,
+                        "live": true
+                    }));
+                    if channels.len() >= limit {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    channels
+}
+
+static LIVETV_CACHE: OnceLock<RwLock<HashMap<String, (Instant, Vec<Value>)>>> = OnceLock::new();
+
+fn livetv_cache() -> &'static RwLock<HashMap<String, (Instant, Vec<Value>)>> {
+    LIVETV_CACHE.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+fn first_m3u8_child_url(playlist_text: &str, base_url: &str) -> Option<String> {
+    for line in playlist_text.lines() {
+        let t = line.trim();
+        if !t.is_empty() && !t.starts_with('#') {
+            return Some(resolve_relative_url(base_url, t));
+        }
+    }
+    None
+}
+
+async fn check_hls_alive(client: &reqwest::Client, url: &str) -> bool {
+    let Ok(resp) = client
+        .get(url)
+        .timeout(Duration::from_millis(2800))
+        .send()
+        .await
+    else {
+        return false;
+    };
+    if !resp.status().is_success() {
+        return false;
+    }
+    let final_url = resp.url().to_string();
+    let Ok(text) = resp.text().await else {
+        return false;
+    };
+    if !text.trim_start().starts_with("#EXTM3U") {
+        return false;
+    }
+
+    // Deep check: follow master -> media playlist -> first segment (catches geoblocked 403/404 segments)
+    let Some(mut child_url) = first_m3u8_child_url(&text, &final_url) else {
+        return false;
+    };
+
+    if child_url.contains(".m3u8") || text.contains("#EXT-X-STREAM-INF") {
+        let Ok(cresp) = client
+            .get(&child_url)
+            .timeout(Duration::from_millis(2500))
+            .send()
+            .await
+        else {
+            return false;
+        };
+        if !cresp.status().is_success() {
+            return false;
+        }
+        let cfinal = cresp.url().to_string();
+        let Ok(ctext) = cresp.text().await else {
+            return false;
+        };
+        if !ctext.trim_start().starts_with("#EXTM3U") {
+            return false;
+        }
+        let Some(seg_url) = first_m3u8_child_url(&ctext, &cfinal) else {
+            return false;
+        };
+        child_url = seg_url;
+    }
+
+    // Probe first media segment with a tiny byte-range GET to confirm playable & not geoblocked
+    match client
+        .get(&child_url)
+        .header(header::RANGE, "bytes=0-1023")
+        .timeout(Duration::from_millis(2500))
+        .send()
+        .await
+    {
+        Ok(sresp) => sresp.status().is_success() || sresp.status() == StatusCode::PARTIAL_CONTENT,
+        Err(_) => false,
+    }
+}
+
+pub async fn get_livetv_channels(Query(q): Query<LiveTvQuery>) -> impl IntoResponse {
+    let source = q.source.as_deref().unwrap_or("co");
+    let cache_key = if source == "custom" {
+        format!("custom:{}", q.url.as_deref().unwrap_or(""))
+    } else {
+        source.to_string()
+    };
+
+    // Return cached verified channels if fresh (< 5 min)
+    {
+        let guard = livetv_cache().read().await;
+        if let Some((ts, cached)) = guard.get(&cache_key) {
+            if ts.elapsed() < Duration::from_secs(300) && !cached.is_empty() {
+                return Json(json!({ "source": source, "total": cached.len(), "channels": cached, "verified": true })).into_response();
+            }
+        }
+    }
+
+    let mut candidates: Vec<Value> = Vec::new();
+
+    // Always lead Colombia with verified official RTVC + Spanish news public HLS channels
+    if source == "co" {
+        let featured = vec![
+            (
+                "Señal Colombia",
+                "https://rtvcplay-v2.s3-accelerate.amazonaws.com/s3fs-public/field/logo/brands/logo-senal-colombia.png",
+                "RTVC Colombia",
+                "https://streaming.rtvc.gov.co/TV_Senal_Colombia_live/smil:live.smil/playlist.m3u8",
+            ),
+            (
+                "Canal Institucional",
+                "https://rtvcplay-v2.s3-accelerate.amazonaws.com/s3fs-public/field/logo/brands/logo-canal-institucional.png",
+                "RTVC Colombia",
+                "https://streaming.rtvc.gov.co/TV_CanalInstitucional_live/smil:live.smil/playlist.m3u8",
+            ),
+            (
+                "DW Español",
+                "https://upload.wikimedia.org/wikipedia/commons/thumb/7/75/Deutsche_Welle_symbol_2012.svg/240px-Deutsche_Welle_symbol_2012.svg.png",
+                "Noticias Internacional",
+                "https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8",
+            ),
+        ];
+        for (name, logo, group, url) in featured {
+            candidates.push(json!({
+                "name": name,
+                "logo": logo,
+                "group": group,
+                "url": url,
+                "live": true,
+                "featured": true
+            }));
+        }
+    }
+
+    let m3u_url = if source == "custom" {
+        let Some(u) = q.url.as_deref().map(|s| s.trim()).filter(|s| s.starts_with("http://") || s.starts_with("https://")) else {
+            return (StatusCode::BAD_REQUEST, Json(json!({ "error": "URL de lista M3U inválida", "channels": [] }))).into_response();
+        };
+        u.to_string()
+    } else {
+        match source {
+            "tdt" => "https://www.tdtchannels.com/lists/tv.m3u8".to_string(),
+            "spa" => "https://iptv-org.github.io/iptv/languages/spa.m3u".to_string(),
+            "movies" => "https://iptv-org.github.io/iptv/categories/movies.m3u".to_string(),
+            "news" => "https://iptv-org.github.io/iptv/categories/news.m3u".to_string(),
+            "docs" => "https://iptv-org.github.io/iptv/categories/documentary.m3u".to_string(),
+            "es" => "https://iptv-org.github.io/iptv/countries/es.m3u".to_string(),
+            "mx" => "https://iptv-org.github.io/iptv/countries/mx.m3u".to_string(),
+            "ar" => "https://iptv-org.github.io/iptv/countries/ar.m3u".to_string(),
+            "us" => "https://iptv-org.github.io/iptv/countries/us.m3u".to_string(),
+            _ => "https://iptv-org.github.io/iptv/countries/co.m3u".to_string(),
+        }
+    };
+
+    if let Ok(resp) = http_client().get(&m3u_url).send().await {
+        if resp.status().is_success() {
+            if let Ok(text) = resp.text().await {
+                let parsed = parse_m3u_channels(&text, "TV Abierta", 75);
+                let mut existing: HashSet<String> = candidates
+                    .iter()
+                    .filter_map(|c| c.get("url").and_then(|v| v.as_str()).map(|s| s.to_string()))
+                    .collect();
+                for ch in parsed {
+                    let u = ch.get("url").and_then(|v| v.as_str()).unwrap_or("");
+                    if !u.is_empty() && u.contains(".m3u8") && existing.insert(u.to_string()) {
+                        candidates.push(ch);
+                    }
+                }
+            }
+        }
+    }
+
+    // Concurrently verify which HLS streams are genuinely online right now
+    let probe_client = reqwest::Client::builder()
+        .timeout(Duration::from_millis(2800))
+        .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36")
+        .build()
+        .unwrap_or_default();
+
+    let mut handles = Vec::with_capacity(candidates.len());
+    for ch in candidates {
+        let c = probe_client.clone();
+        handles.push(tokio::spawn(async move {
+            let url = ch.get("url").and_then(|v| v.as_str()).unwrap_or("");
+            if check_hls_alive(&c, url).await {
+                Some(ch)
+            } else {
+                None
+            }
+        }));
+    }
+
+    let mut live_channels = Vec::new();
+    for h in handles {
+        if let Ok(Some(ch)) = h.await {
+            live_channels.push(ch);
+        }
+    }
+
+    livetv_cache()
+        .write()
+        .await
+        .insert(cache_key, (Instant::now(), live_channels.clone()));
+
+    Json(json!({ "source": source, "total": live_channels.len(), "channels": live_channels, "verified": true })).into_response()
+}
+
+#[derive(Deserialize)]
+pub struct HlsProxyQuery {
+    pub url: Option<String>,
+}
+
+fn resolve_relative_url(base: &str, rel: &str) -> String {
+    let r = rel.trim();
+    if r.starts_with("http://") || r.starts_with("https://") {
+        return r.to_string();
+    }
+    if r.starts_with("//") {
+        let scheme = if base.starts_with("https://") { "https:" } else { "http:" };
+        return format!("{}{}", scheme, r);
+    }
+    if r.starts_with('/') {
+        if let Some(idx) = base.find("://") {
+            let after_scheme = &base[idx + 3..];
+            if let Some(slash) = after_scheme.find('/') {
+                let origin = &base[..idx + 3 + slash];
+                return format!("{}{}", origin, r);
+            }
+        }
+        return format!("{}{}", base.trim_end_matches('/'), r);
+    }
+    let clean_base = base.split('?').next().unwrap_or(base);
+    if let Some(pos) = clean_base.rfind('/') {
+        format!("{}{}", &clean_base[..=pos], r)
+    } else {
+        format!("{}/{}", clean_base, r)
+    }
+}
+
+fn rewrite_m3u8_playlist(content: &str, base_url: &str) -> String {
+    content
+        .lines()
+        .map(|line| {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                return String::new();
+            }
+            if trimmed.starts_with('#') {
+                // Rewrite URI="..." inside #EXT-X-KEY or #EXT-X-MAP or #EXT-X-MEDIA
+                if let Some(uri_idx) = trimmed.find("URI=\"") {
+                    let prefix = &trimmed[..uri_idx + 5];
+                    let rest = &trimmed[uri_idx + 5..];
+                    if let Some(end_q) = rest.find('"') {
+                        let raw_uri = &rest[..end_q];
+                        let suffix = &rest[end_q..];
+                        let abs = resolve_relative_url(base_url, raw_uri);
+                        return format!("{}/api/livetv/proxy?url={}{}", prefix, urlencoding::encode(&abs), suffix);
+                    }
+                }
+                return trimmed.to_string();
+            }
+            let abs = resolve_relative_url(base_url, trimmed);
+            format!("/api/livetv/proxy?url={}", urlencoding::encode(&abs))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+static PROXY_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+
+fn proxy_http_client() -> &'static reqwest::Client {
+    PROXY_CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .timeout(Duration::from_secs(20))
+            .pool_idle_timeout(Duration::from_secs(60))
+            .pool_max_idle_per_host(16)
+            .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36")
+            .build()
+            .unwrap_or_default()
+    })
+}
+
+pub async fn proxy_livetv_hls(Query(q): Query<HlsProxyQuery>) -> Response {
+    let Some(target) = q
+        .url
+        .as_deref()
+        .map(|s| s.trim())
+        .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+    else {
+        return (StatusCode::BAD_REQUEST, "URL inválida").into_response();
+    };
+
+    let Ok(resp) = proxy_http_client().get(target).send().await else {
+        return (StatusCode::BAD_GATEWAY, "Canal no disponible").into_response();
+    };
+
+    if !resp.status().is_success() {
+        return (
+            StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY),
+            "Stream no disponible",
+        )
+            .into_response();
+    }
+
+    let final_url = resp.url().to_string();
+    let ct = resp
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream")
+        .to_string();
+
+    let is_playlist = final_url.contains(".m3u8")
+        || ct.contains("mpegurl")
+        || ct.contains("m3u8");
+
+    if is_playlist {
+        match resp.text().await {
+            Ok(text) => {
+                let rewritten = rewrite_m3u8_playlist(&text, &final_url);
+                Response::builder()
+                    .status(StatusCode::OK)
+                    .header(header::CONTENT_TYPE, "application/vnd.apple.mpegurl; charset=utf-8")
+                    .header(header::CACHE_CONTROL, "no-store")
+                    .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+                    .body(Body::from(rewritten))
+                    .unwrap()
+            }
+            Err(_) => (StatusCode::BAD_GATEWAY, "Error leyendo playlist").into_response(),
+        }
+    } else {
+        match resp.bytes().await {
+            Ok(bytes) => {
+                let len = bytes.len();
+                Response::builder()
+                    .status(StatusCode::OK)
+                    .header(header::CONTENT_TYPE, ct)
+                    .header(header::CONTENT_LENGTH, len.to_string())
+                    .header(header::CACHE_CONTROL, "no-store")
+                    .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+                    .body(Body::from(bytes))
+                    .unwrap()
+            }
+            Err(_) => (StatusCode::BAD_GATEWAY, "Error leyendo segmento").into_response(),
+        }
     }
 }
