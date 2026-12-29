@@ -174,89 +174,88 @@
         </div>
       </section>
 
-      <!-- VISTA 2: DETALLE DE PELÍCULA / SERIE (Estilo Stremio) -->
+      <!-- VISTA 2: DETALLE DE PELÍCULA / SERIE -->
       <section id="detailView" class="view-section hidden">
         <div id="detailBackdrop" class="detail-backdrop"></div>
         <div class="detail-content">
           <button type="button" id="detailBackBtn" class="btn btn-secondary btn-sm detail-back">← Volver al catálogo</button>
 
-          <div class="detail-grid">
-            <!-- Columna izquierda: info + episodios -->
-            <div class="detail-info-col">
-              <div class="detail-hero">
-                <img id="detailPoster" class="detail-poster" alt="Poster" />
-                <div class="detail-meta">
-                  <h1 id="detailTitle">Cargando...</h1>
-                  <div id="detailSubmeta" class="detail-submeta"></div>
-                  <div class="detail-user-actions">
-                    <button type="button" id="detailFavBtn" class="btn btn-secondary btn-sm">☆ Favorito</button>
-                    <button type="button" id="detailWatchlistBtn" class="btn btn-secondary btn-sm">📌 Para ver</button>
-                    <button type="button" id="detailWatchedBtn" class="btn btn-secondary btn-sm">✓ Marcar vista</button>
-                  </div>
-                  <div id="detailGenres" class="genre-tags"></div>
-                  <p id="detailDescription" class="detail-desc"></p>
-                  <div id="detailCredits" class="detail-credits"></div>
-                </div>
+          <!-- Ficha principal a ancho completo -->
+          <div class="detail-hero">
+            <img id="detailPoster" class="detail-poster" alt="Poster" />
+            <div class="detail-meta">
+              <div class="detail-title-bar">
+                <h1 id="detailTitle">Cargando...</h1>
+                <div id="detailSubmeta" class="detail-submeta"></div>
               </div>
+              <div class="detail-user-actions">
+                <button type="button" id="detailFavBtn" class="btn btn-secondary btn-sm">☆ Favorito</button>
+                <button type="button" id="detailWatchlistBtn" class="btn btn-secondary btn-sm">📌 Para ver</button>
+                <button type="button" id="detailWatchedBtn" class="btn btn-secondary btn-sm">✓ Marcar vista</button>
+              </div>
+              <div id="detailGenres" class="genre-tags"></div>
+              <p id="detailDescription" class="detail-desc"></p>
+              <div id="detailCredits" class="detail-credits"></div>
+            </div>
+          </div>
 
-              <!-- Selector de temporadas y episodios (solo series) -->
-              <div id="episodesPanel" class="episodes-panel hidden">
-                <div class="episodes-header">
-                  <h3>Episodios</h3>
-                  <select id="seasonSelect" class="select-input"></select>
-                </div>
-                <div id="episodesList" class="episodes-list"></div>
+          <!-- Zona inferior: Episodios (si es serie) + Fuentes disponibles a ancho amplio -->
+          <div class="detail-lower">
+            <!-- Selector de temporadas y episodios (solo series) -->
+            <div id="episodesPanel" class="episodes-panel hidden">
+              <div class="episodes-header">
+                <h3>Episodios</h3>
+                <select id="seasonSelect" class="select-input"></select>
               </div>
+              <div id="episodesList" class="episodes-list"></div>
             </div>
 
-            <!-- Columna derecha: Streams de Add-ons + Magnet directo -->
-            <aside class="streams-panel">
-              <div class="streams-header">
-                <h3>Fuentes disponibles</h3>
-                <span id="streamsTargetLabel" class="muted small"></span>
-              </div>
-
-              <div class="connection-bar">
-                <div class="connection-row">
-                  <span id="connectionInfoBadge" class="conn-badge">📶 Conexión: Auto</span>
-                  <select id="connectionProfileSelect" class="select-input select-xs" title="Perfil de conexión">
-                    <option value="auto" selected>Auto (según red)</option>
-                    <option value="slow">Lenta (ideal 1 – 1.6 GB)</option>
-                    <option value="medium">Media (ideal 1 – 2.5 GB)</option>
-                    <option value="fast">Rápida (ideal 1 – 5 GB)</option>
-                    <option value="unlimited">Sin límite de peso</option>
-                  </select>
+            <!-- Fuentes disponibles en grilla amplia -->
+            <section class="streams-panel">
+              <div class="streams-toolbar">
+                <div class="streams-header">
+                  <h3>Fuentes disponibles</h3>
+                  <span id="streamsTargetLabel" class="muted small"></span>
                 </div>
 
-                <div class="connection-row">
-                  <select id="streamSortSelect" class="select-input select-xs" style="flex:1" title="Orden de fuentes">
-                    <option value="recommended" selected>⚡ Conexión (~1 GB+ ligeras)</option>
-                    <option value="quality-seeders">💎 Calidad y luego seeders</option>
-                    <option value="seeders">👥 Más seeders primero</option>
-                    <option value="size-asc">💾 Menor peso primero</option>
-                    <option value="size-desc">💎 Mayor peso primero</option>
-                  </select>
+                <div class="connection-bar">
+                  <div class="connection-controls-strip">
+                    <span id="connectionInfoBadge" class="conn-badge">📶 Conexión: Auto</span>
+                    <select id="connectionProfileSelect" class="select-input select-xs" title="Perfil de conexión">
+                      <option value="auto" selected>Auto (según red)</option>
+                      <option value="slow">Lenta (ideal 1 – 1.6 GB)</option>
+                      <option value="medium">Media (ideal 1 – 2.5 GB)</option>
+                      <option value="fast">Rápida (ideal 1 – 5 GB)</option>
+                      <option value="unlimited">Sin límite de peso</option>
+                    </select>
+                    <select id="streamSortSelect" class="select-input select-xs" title="Orden de fuentes">
+                      <option value="recommended" selected>⚡ Conexión (~1 GB+ ligeras)</option>
+                      <option value="quality-seeders">💎 Calidad y luego seeders</option>
+                      <option value="seeders">👥 Más seeders primero</option>
+                      <option value="size-asc">💾 Menor peso primero</option>
+                      <option value="size-desc">💎 Mayor peso primero</option>
+                    </select>
+                    <select id="priorityLangSelect" class="select-input select-xs" title="Idioma prioritario">
+                      <option value="" selected>🌐 Idioma: Cualquiera</option>
+                      <option value="es">🇪🇸 Español / Latino / Dual</option>
+                      <option value="lat">🇲🇽 Latino</option>
+                      <option value="en">🇬🇧 Inglés</option>
+                      <option value="it">🇮🇹 Italiano</option>
+                      <option value="fr">🇫🇷 Francés</option>
+                      <option value="ja">🇯🇵 Japonés</option>
+                    </select>
+                  </div>
 
-                  <select id="priorityLangSelect" class="select-input select-xs" title="Idioma prioritario">
-                    <option value="" selected>🌐 Idioma: Cualquiera</option>
-                    <option value="es">🇪🇸 Español / Latino / Dual</option>
-                    <option value="lat">🇲🇽 Latino</option>
-                    <option value="en">🇬🇧 Inglés</option>
-                    <option value="it">🇮🇹 Italiano</option>
-                    <option value="fr">🇫🇷 Francés</option>
-                    <option value="ja">🇯🇵 Japonés</option>
-                  </select>
-                </div>
-
-                <div class="quality-tabs" id="qualityTabsRow">
-                  <button type="button" class="qual-tab active" data-qual-tab="all">✨ Todas (1080p+) <span class="tab-count" id="qCountAll">0</span></button>
-                  <button type="button" class="qual-tab" data-qual-tab="1080p">🎬 1080p <span class="tab-count" id="qCount1080">0</span></button>
-                  <button type="button" class="qual-tab" data-qual-tab="4k">💎 4K <span class="tab-count" id="qCount4k">0</span></button>
-                  <button type="button" class="qual-tab" data-qual-tab="hdr">⚡ HDR <span class="tab-count" id="qCountHdr">0</span></button>
+                  <div class="quality-tabs" id="qualityTabsRow">
+                    <button type="button" class="qual-tab active" data-qual-tab="all">✨ Todas (1080p+) <span class="tab-count" id="qCountAll">0</span></button>
+                    <button type="button" class="qual-tab" data-qual-tab="1080p">🎬 1080p <span class="tab-count" id="qCount1080">0</span></button>
+                    <button type="button" class="qual-tab" data-qual-tab="4k">💎 4K <span class="tab-count" id="qCount4k">0</span></button>
+                    <button type="button" class="qual-tab" data-qual-tab="hdr">⚡ HDR <span class="tab-count" id="qCountHdr">0</span></button>
+                  </div>
                 </div>
               </div>
 
-              <div id="streamsList" class="streams-list"></div>
+              <div id="streamsList" class="streams-grid"></div>
 
               <div class="manual-stream-box">
                 <div class="muted small">¿Ya tienes un enlace Magnet o InfoHash?</div>
@@ -265,7 +264,7 @@
                   <button type="submit" class="btn btn-primary btn-sm">Reproducir</button>
                 </form>
               </div>
-            </aside>
+            </section>
           </div>
         </div>
       </section>
