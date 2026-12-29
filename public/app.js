@@ -19,8 +19,9 @@ const STORAGE_KEYS = {
 
 const IS_NATIVE_OR_IOS = Boolean(
   window.__TAURI_INTERNALS__ ||
+  window.__TROCOTV_ANDROID__ ||
   window.Capacitor ||
-  /iPhone|iPad|iPod/i.test(navigator.userAgent || '')
+  /trocoTV-Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')
 );
 
 const state = {

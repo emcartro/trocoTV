@@ -1657,8 +1657,29 @@ async fn spa_index(State(st): State<Arc<AppState>>) -> impl IntoResponse {
     }
 }
 
+fn load_dotenv_if_present() {
+    for candidate in [".env", "../.env"] {
+        if let Ok(text) = std::fs::read_to_string(candidate) {
+            for raw_line in text.lines() {
+                let line = raw_line.trim();
+                if line.is_empty() || line.starts_with('#') {
+                    continue;
+                }
+                if let Some((k, v)) = line.split_once('=') {
+                    let key = k.trim();
+                    let val = v.trim().trim_matches('"').trim_matches('\'');
+                    if !key.is_empty() && std::env::var(key).is_err() {
+                        std::env::set_var(key, val);
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[tokio::main]
 async fn main() {
+    load_dotenv_if_present();
     let port: u16 = std::env::var("PORT").ok().and_then(|s| s.parse().ok()).unwrap_or(3000);
     let host = std::env::var("HOST").unwrap_or_else(|_| "0.0.0.0".to_string());
     let low_disk_mode = std::env::var("LOW_DISK_MODE").map(|v| v == "1" || v == "true").unwrap_or(true);
