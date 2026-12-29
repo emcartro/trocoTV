@@ -854,8 +854,8 @@
                   <div id="overlaySubmeta" class="overlay-submeta"></div>
                 </div>
                 <div class="overlay-pills">
-                  <button type="button" id="overlayStopBtn" class="overlay-btn overlay-stop-btn" title="Detener reproducción y liberar torrent">⏹ Detener</button>
-                  <button type="button" id="overlayCastBtn" class="overlay-btn" title="Enviar a cualquier TV (DLNA, Chromecast, AirPlay)">📺 TV</button>
+                  <button type="button" id="overlayStopBtn" class="overlay-btn overlay-stop-btn" title="Detener reproducción y liberar torrent">⏹<span class="hide-mobile-label"> Detener</span></button>
+                  <button type="button" id="overlayCastBtn" class="overlay-btn" title="Enviar a cualquier TV (DLNA, Chromecast, AirPlay)">📺<span class="hide-mobile-label"> TV</span></button>
                   <span id="overlaySpeedPill" class="telemetry-pill">⬇ 0 B/s</span>
                   <span id="overlayPeersPill" class="telemetry-pill">👥 0</span>
                   <span id="streamModeBadge" class="mode-badge">FFmpeg AAC</span>
@@ -864,6 +864,42 @@
 
               <!-- Controles flotantes inferiores sobre el video (funcionan en pantalla completa!) -->
               <div id="videoBottomOverlay" class="video-bottom-overlay">
+                <!-- Popover minimalista de configuración (Sync subtítulos, Tamaño, Velocidad) -->
+                <div id="playerSettingsPopover" class="player-settings-popover hidden">
+                  <div id="activeSubTools" class="player-setting-section hidden">
+                    <div class="player-setting-row">
+                      <span class="player-setting-label">⏱ Sync</span>
+                      <div class="sub-sync-group" title="Adelantar o atrasar subtítulos (Teclas G / H)">
+                        <button type="button" id="subOffsetMinusBtn" class="overlay-btn sub-sync-btn" title="Adelantar -0.5s (G)">-0.5s</button>
+                        <button type="button" id="subOffsetResetBtn" class="overlay-btn sub-sync-val" title="Restablecer a 0.0s">0.0s</button>
+                        <button type="button" id="subOffsetPlusBtn" class="overlay-btn sub-sync-btn" title="Atrasar +0.5s (H)">+0.5s</button>
+                        <button type="button" id="subAutoSyncBtn" class="overlay-btn sub-sync-btn" title="Sincronización automática">✨ Auto</button>
+                      </div>
+                    </div>
+                    <div class="player-setting-row">
+                      <span class="player-setting-label">🔤 Tamaño</span>
+                      <select id="subtitleSizeSelect" class="overlay-select" title="Tamaño de subtítulos">
+                        <option value="sub-sm">Pequeño</option>
+                        <option value="sub-md" selected>Normal</option>
+                        <option value="sub-lg">Grande</option>
+                        <option value="sub-xl">Muy grande</option>
+                        <option value="sub-xxl">Gigante</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="player-setting-row">
+                    <span class="player-setting-label">⚡ Velocidad</span>
+                    <select id="speedSelect" class="overlay-select" title="Velocidad">
+                      <option value="0.5">0.5x</option>
+                      <option value="0.75">0.75x</option>
+                      <option value="1" selected>1x</option>
+                      <option value="1.25">1.25x</option>
+                      <option value="1.5">1.5x</option>
+                      <option value="2">2x</option>
+                    </select>
+                  </div>
+                </div>
+
                 <div class="scrubber-row">
                   <span id="seekCurrentTime" class="time-label">00:00</span>
                   <input type="range" id="seekRange" class="seek-range" min="0" max="100" value="0" step="1" />
@@ -871,7 +907,7 @@
                 </div>
 
                 <div class="controls-row">
-                  <div class="controls-group">
+                  <div class="controls-group left">
                     <button type="button" id="prevEpisodeBtn" class="overlay-btn hidden" title="Episodio anterior">⏮</button>
                     <button type="button" id="playPauseBtn" class="overlay-btn primary-play" title="Reproducir / Pausar (Espacio)">▶</button>
                     <button type="button" id="nextEpisodeBtn" class="overlay-btn hidden" title="Siguiente episodio">⏭</button>
@@ -882,45 +918,22 @@
                   </div>
 
                   <div class="controls-group right">
-                    <div id="audioTrackControls" class="hidden">
+                    <div id="audioTrackControls" class="icon-select-wrap hidden" title="Idioma / Pista de audio">
+                      <span class="icon-select-glyph" aria-hidden="true">🗣</span>
                       <select id="audioTrackSelect" class="overlay-select" title="Pista de audio"></select>
                     </div>
 
-                    <div id="subtitleControls" class="controls-group">
+                    <div id="subtitleControls" class="icon-select-wrap" title="Subtítulos">
+                      <span class="icon-select-glyph" aria-hidden="true">💬</span>
                       <select id="subtitleSelect" class="overlay-select" title="Seleccionar subtítulos">
                         <option value="">💬 Subtítulos: Off</option>
                         <option value="__search__">🔍 Buscar subtítulos online...</option>
                         <option value="__local__">📁 Cargar .srt / .vtt local...</option>
                       </select>
-
-                      <div id="activeSubTools" class="controls-group hidden">
-                        <div class="sub-sync-group" title="Adelantar o atrasar subtítulos (Teclas G / H)">
-                          <button type="button" id="subOffsetMinusBtn" class="overlay-btn sub-sync-btn" title="Adelantar -0.5s (G)">-0.5s</button>
-                          <button type="button" id="subOffsetResetBtn" class="overlay-btn sub-sync-val" title="Restablecer a 0.0s">0.0s</button>
-                          <button type="button" id="subOffsetPlusBtn" class="overlay-btn sub-sync-btn" title="Atrasar +0.5s (H)">+0.5s</button>
-                          <button type="button" id="subAutoSyncBtn" class="overlay-btn sub-sync-btn" title="Sincronización automática">✨ Auto</button>
-                        </div>
-
-                        <select id="subtitleSizeSelect" class="overlay-select sub-size-select" title="Tamaño de subtítulos">
-                          <option value="sub-sm">A-</option>
-                          <option value="sub-md" selected>A</option>
-                          <option value="sub-lg">A+</option>
-                          <option value="sub-xl">A++</option>
-                          <option value="sub-xxl">A+++</option>
-                        </select>
-                      </div>
                       <input type="file" id="localSubInput" accept=".srt,.vtt" hidden />
                     </div>
 
-                    <select id="speedSelect" class="overlay-select" title="Velocidad">
-                      <option value="0.5">0.5x</option>
-                      <option value="0.75">0.75x</option>
-                      <option value="1" selected>1x</option>
-                      <option value="1.25">1.25x</option>
-                      <option value="1.5">1.5x</option>
-                      <option value="2">2x</option>
-                    </select>
-
+                    <button type="button" id="playerSettingsBtn" class="overlay-btn" title="Opciones de subtítulos y velocidad">⚙️</button>
                     <button type="button" id="fullscreenBtn" class="overlay-btn" title="Pantalla completa (F)">⛶</button>
                   </div>
                 </div>

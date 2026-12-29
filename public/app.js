@@ -338,6 +338,8 @@ const els = {
   audioTrackSelect: document.getElementById('audioTrackSelect'),
   subtitleControls: document.getElementById('subtitleControls'),
   subtitleSelect: document.getElementById('subtitleSelect'),
+  playerSettingsBtn: document.getElementById('playerSettingsBtn'),
+  playerSettingsPopover: document.getElementById('playerSettingsPopover'),
   activeSubTools: document.getElementById('activeSubTools'),
   subtitleSizeSelect: document.getElementById('subtitleSizeSelect'),
   subOffsetMinusBtn: document.getElementById('subOffsetMinusBtn'),
@@ -2932,14 +2934,32 @@ function sortAndClassifyStreams(streams) {
 
   updateQualitySelectLabels(hdOnly);
 
-  const enriched = hdOnly.filter((s) => {
+  const profile = els.connectionProfileSelect?.value || 'auto';
+  const enforceMaxSize = profile === 'slow' || profile === 'medium' || profile === 'fast';
+
+  const qualityFiltered = hdOnly.filter((s) => {
     if (state.activeQualityTab === '1080p') return s._qual.is1080;
     if (state.activeQualityTab === '4k') return s._qual.is4k;
     if (state.activeQualityTab === 'hdr') return s._qual.isHdr;
     return true;
   });
 
+  let enriched = enforceMaxSize
+    ? qualityFiltered.filter((s) => !s._sizeBytes || s._sizeBytes <= maxBytes)
+    : qualityFiltered;
+  const hiddenBySizeCount = qualityFiltered.length - enriched.length;
+
   enriched.sort((a, b) => {
+    if (sortMode === 'size-asc') {
+      const diff = (a._sizeBytes || Infinity) - (b._sizeBytes || Infinity);
+      if (diff !== 0) return diff;
+      return b._langMatch - a._langMatch;
+    }
+    if (sortMode === 'size-desc') {
+      const diff = (b._sizeBytes || 0) - (a._sizeBytes || 0);
+      if (diff !== 0) return diff;
+      return b._langMatch - a._langMatch;
+    }
     if (priorityLang && a._langMatch !== b._langMatch) {
       return b._langMatch - a._langMatch;
     }
@@ -2952,18 +2972,12 @@ function sortAndClassifyStreams(streams) {
       if (a._seeders !== b._seeders) return b._seeders - a._seeders;
       return b._qual.rank - a._qual.rank;
     }
-    if (sortMode === 'size-asc') {
-      return (a._sizeBytes || Infinity) - (b._sizeBytes || Infinity);
-    }
-    if (sortMode === 'size-desc') {
-      return (b._sizeBytes || 0) - (a._sizeBytes || 0);
-    }
     if (a._tier !== b._tier) return a._tier - b._tier;
     if (a._tier === 2) return b._sizeBytes - a._sizeBytes;
     return (a._sizeBytes || Infinity) - (b._sizeBytes || Infinity);
   });
 
-  return { enriched, totalHdCount: hdOnly.length };
+  return { enriched, totalHdCount: hdOnly.length, hiddenBySizeCount };
 }
 
 function playSelectedStream(s, displayTitle) {
@@ -3003,7 +3017,7 @@ function playSelectedStream(s, displayTitle) {
 }
 
 function renderStreamsList() {
-  const { enriched: streams, totalHdCount } = sortAndClassifyStreams(state.lastLoadedStreams || []);
+  const { enriched: streams, totalHdCount, hiddenBySizeCount } = sortAndClassifyStreams(state.lastLoadedStreams || []);
   const displayTitle = state.lastStreamDisplayTitle || state.currentMeta?.name || '';
   els.streamsList.innerHTML = '';
   els.streamsList.className = state.streamViewMode === 'cards' ? 'streams-grid' : 'streams-table-wrap';
@@ -3030,7 +3044,18 @@ function renderStreamsList() {
     const hadRaw = (state.lastLoadedStreams || []).length > 0;
     const emptyDiv = document.createElement('div');
     emptyDiv.className = 'streams-empty';
-    if (totalHdCount > 0 && state.activeQualityTab !== 'all') {
+    if (hiddenBySizeCount > 0) {
+      emptyDiv.innerHTML = `
+        <div>Hay <strong>${hiddenBySizeCount}</strong> fuentes en ${state.activeQualityTab.toUpperCase()}, pero superan el límite de peso de tu perfil de conexión.</div>
+        <button type="button" class="btn btn-primary btn-xs" id="showHeavyStreamsBtn" style="margin-top:8px">Mostrar sin límite de peso (${hiddenBySizeCount})</button>
+      `;
+      els.streamsList.appendChild(emptyDiv);
+      emptyDiv.querySelector('#showHeavyStreamsBtn')?.addEventListener('click', () => {
+        if (els.connectionProfileSelect) els.connectionProfileSelect.value = 'unlimited';
+        getConnectionBudgetInfo();
+        renderStreamsList();
+      });
+    } else if (totalHdCount > 0 && state.activeQualityTab !== 'all') {
       emptyDiv.innerHTML = `
         <div>No hay fuentes en <strong>${state.activeQualityTab.toUpperCase()}</strong>, pero hay ${totalHdCount} en otras calidades HD.</div>
         <button type="button" class="btn btn-primary btn-xs" id="showAllQualsBtn" style="margin-top:8px">Ver todas (${totalHdCount})</button>
@@ -4744,6 +4769,7 @@ function guessQueryFromFilename(rawName) {
 function setSubtitlesEnabled(enabled) {
   state.subtitlesEnabled = Boolean(enabled);
   els.activeSubTools?.classList.toggle('hidden', !state.subtitlesEnabled);
+  els.subtitleControls?.classList.toggle('sub-active', state.subtitlesEnabled);
 
   if (!state.subtitlesEnabled) {
     state.activeSubChoice = '';
@@ -4751,6 +4777,20 @@ function setSubtitlesEnabled(enabled) {
     clearActiveSubtitles();
   }
 }
+
+els.playerSettingsBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  els.playerSettingsPopover?.classList.toggle('hidden');
+  els.playerSettingsBtn.classList.toggle('primary-play', !els.playerSettingsPopover?.classList.contains('hidden'));
+});
+
+document.addEventListener('click', (e) => {
+  if (!els.playerSettingsPopover || els.playerSettingsPopover.classList.contains('hidden')) return;
+  if (!els.playerSettingsPopover.contains(e.target) && e.target !== els.playerSettingsBtn) {
+    els.playerSettingsPopover.classList.add('hidden');
+    els.playerSettingsBtn?.classList.remove('primary-play');
+  }
+});
 
 els.saveSubdlKeyBtn?.addEventListener('click', () => {
   const key = (els.subdlApiKeyInput?.value || '').trim();

@@ -2265,6 +2265,60 @@ body {
   max-width: 66px;
 }
 
+/* Player Settings Popover (Sync, Size, Speed) */
+.player-settings-popover {
+  align-self: flex-end;
+  background: rgba(11, 38, 48, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 6px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  z-index: 20;
+}
+
+.player-setting-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.player-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.player-setting-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: rgba(255, 253, 248, 0.85);
+  white-space: nowrap;
+}
+
+.icon-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.icon-select-glyph {
+  display: none;
+  pointer-events: none;
+}
+
+.icon-select-wrap.sub-active .icon-select-glyph {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
 .sub-sync-group {
   display: inline-flex;
   align-items: center;
@@ -3198,39 +3252,75 @@ body {
     border-top: 1px solid rgba(255, 255, 255, 0.1);
   }
 
+  .hide-mobile-label {
+    display: none;
+  }
+
   .controls-row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: nowrap;
   }
 
   .controls-group {
-    width: 100%;
+    width: auto;
     justify-content: flex-start;
-    flex-wrap: wrap;
-    gap: 6px;
+    flex-wrap: nowrap;
+    gap: 5px;
   }
 
   .controls-group.right {
-    width: 100%;
+    width: auto;
     overflow-x: visible;
-    flex-wrap: wrap;
-    gap: 6px;
+    flex-wrap: nowrap;
+    gap: 5px;
     padding-bottom: 0;
   }
 
+  #muteBtn,
   .volume-range {
     display: none;
   }
 
-  .overlay-select {
-    max-width: 160px;
-    font-size: 0.76rem;
-    padding: 5px 7px;
+  /* Minimalist icon-only selectors on mobile (tap opens native OS track/subtitle picker) */
+  .controls-group.right .icon-select-wrap {
+    width: 34px;
+    height: 32px;
+    justify-content: center;
+  }
+
+  .controls-group.right .icon-select-glyph {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 32px;
+    border-radius: 8px;
+    background: rgba(11, 32, 42, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    color: #fffdf8;
+    font-size: 0.95rem;
+  }
+
+  .controls-group.right .icon-select-wrap select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+    z-index: 2;
+  }
+
+  .player-settings-popover {
+    width: 100%;
+    align-self: stretch;
   }
 
   .overlay-btn {
-    padding: 6px 9px;
+    padding: 6px 8px;
     font-size: 0.78rem;
   }
 
