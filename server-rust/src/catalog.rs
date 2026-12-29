@@ -69,6 +69,26 @@ pub struct StreamsQuery {
     pub id: Option<String>,
 }
 
+#[derive(Deserialize)]
+pub struct AddonCatalogQuery {
+    #[serde(rename = "baseUrl")]
+    pub base_url: Option<String>,
+    #[serde(rename = "type")]
+    pub media_type: Option<String>,
+    pub id: Option<String>,
+    pub genre: Option<String>,
+    pub skip: Option<u32>,
+}
+
+#[derive(Deserialize)]
+pub struct AddonMetaQuery {
+    #[serde(rename = "baseUrl")]
+    pub base_url: Option<String>,
+    #[serde(rename = "type")]
+    pub media_type: Option<String>,
+    pub id: Option<String>,
+}
+
 fn http_client() -> reqwest::Client {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(12))
@@ -415,6 +435,67 @@ pub async fn get_addon_manifest(Query(q): Query<ManifestQuery>) -> impl IntoResp
         )
             .into_response(),
         Err(e) => (StatusCode::BAD_GATEWAY, Json(json!({ "error": e.to_string() }))).into_response(),
+    }
+}
+
+pub async fn get_addon_catalog(Query(q): Query<AddonCatalogQuery>) -> impl IntoResponse {
+    let Some(base) = q.base_url.as_deref().and_then(normalize_addon_base_url) else {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "baseUrl inválida", "metas": [] }))).into_response();
+    };
+    let Some(media_type) = q.media_type.as_deref().filter(|s| !s.trim().is_empty()) else {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Falta type", "metas": [] }))).into_response();
+    };
+    let Some(id) = q.id.as_deref().filter(|s| !s.trim().is_empty()) else {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Falta id", "metas": [] }))).into_response();
+    };
+
+    let mut extra_parts: Vec<String> = Vec::new();
+    if let Some(g) = q.genre.as_deref().filter(|s| !s.trim().is_empty()) {
+        extra_parts.push(format!("genre={}", urlencoding::encode(g.trim())));
+    }
+    if let Some(skip) = q.skip.filter(|&s| s > 0) {
+        extra_parts.push(format!("skip={}", skip));
+    }
+
+    let url = if extra_parts.is_empty() {
+        format!("{}/catalog/{}/{}.json", base, urlencoding::encode(media_type), urlencoding::encode(id))
+    } else {
+        format!(
+            "{}/catalog/{}/{}/{}.json",
+            base,
+            urlencoding::encode(media_type),
+            urlencoding::encode(id),
+            extra_parts.join("&")
+        )
+    };
+
+    match http_client().get(&url).send().await {
+        Ok(resp) if resp.status().is_success() => match resp.json::<Value>().await {
+            Ok(data) => Json(data).into_response(),
+            Err(_) => Json(json!({ "metas": [] })).into_response(),
+        },
+        _ => Json(json!({ "metas": [] })).into_response(),
+    }
+}
+
+pub async fn get_addon_meta(Query(q): Query<AddonMetaQuery>) -> impl IntoResponse {
+    let Some(base) = q.base_url.as_deref().and_then(normalize_addon_base_url) else {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "baseUrl inválida" }))).into_response();
+    };
+    let Some(media_type) = q.media_type.as_deref().filter(|s| !s.trim().is_empty()) else {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Falta type" }))).into_response();
+    };
+    let Some(id) = q.id.as_deref().filter(|s| !s.trim().is_empty()) else {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Falta id" }))).into_response();
+    };
+
+    let url = format!("{}/meta/{}/{}.json", base, urlencoding::encode(media_type), urlencoding::encode(id));
+    match http_client().get(&url).send().await {
+        Ok(resp) if resp.status().is_success() => match resp.json::<Value>().await {
+            Ok(data) => Json(data).into_response(),
+            Err(_) => (StatusCode::BAD_GATEWAY, Json(json!({ "error": "Metadatos inválidos" }))).into_response(),
+        },
+        _ => (StatusCode::NOT_FOUND, Json(json!({ "error": "Metadatos no encontrados en el add-on" }))).into_response(),
     }
 }
 
@@ -1319,13 +1400,16 @@ fn parse_m3u_channels(text: &str, default_group: &str, limit: usize) -> Vec<Valu
     let mut channels = Vec::new();
     let mut seen_urls = HashSet::new();
     let mut pending_meta: Option<(String, String, String)> = None;
+    let mut pending_ua = String::new();
+    let mut pending_ref = String::new();
 
     for raw_line in text.lines() {
-        let line = raw_line.trim();
+        let line = raw_line.trim().trim_start_matches('\u{feff}');
         if line.is_empty() {
             continue;
         }
-        if line.starts_with("#EXTINF:") {
+        let upper = line.to_ascii_uppercase();
+        if upper.starts_with("#EXTINF:") {
             let logo = extract_m3u_attr(line, "tvg-logo");
             let mut group = extract_m3u_attr(line, "group-title");
             if group.is_empty() {
@@ -1334,21 +1418,62 @@ fn parse_m3u_channels(text: &str, default_group: &str, limit: usize) -> Vec<Valu
             let name = line
                 .rsplit_once(',')
                 .map(|(_, n)| n.trim().to_string())
+                .filter(|n| !n.is_empty())
                 .unwrap_or_else(|| "Canal en vivo".to_string());
             pending_meta = Some((name, logo, group));
+            pending_ua.clear();
+            pending_ref.clear();
+        } else if upper.starts_with("#EXTVLCOPT:") {
+            let opt = line[11..].trim();
+            let opt_lower = opt.to_ascii_lowercase();
+            if opt_lower.starts_with("http-user-agent=") {
+                pending_ua = opt[16..].trim().to_string();
+            } else if opt_lower.starts_with("http-referrer=") {
+                pending_ref = opt[14..].trim().to_string();
+            } else if opt_lower.starts_with("http-referer=") {
+                pending_ref = opt[13..].trim().to_string();
+            }
         } else if !line.starts_with('#') && (line.starts_with("http://") || line.starts_with("https://")) {
-            if let Some((name, logo, group)) = pending_meta.take() {
-                if seen_urls.insert(line.to_string()) {
-                    channels.push(json!({
-                        "name": name,
-                        "logo": logo,
-                        "group": group,
-                        "url": line,
-                        "live": true
-                    }));
-                    if channels.len() >= limit {
-                        break;
+            let (clean_url, pipe_opts) = match line.split_once('|') {
+                Some((u, opts)) => (u.trim(), Some(opts)),
+                None => (line, None),
+            };
+            let mut ua = std::mem::take(&mut pending_ua);
+            let mut referer = std::mem::take(&mut pending_ref);
+            if let Some(opts) = pipe_opts {
+                for pair in opts.split('&') {
+                    if let Some((k, v)) = pair.split_once('=') {
+                        let kl = k.trim().to_ascii_lowercase();
+                        if kl == "user-agent" && ua.is_empty() {
+                            ua = v.trim().to_string();
+                        } else if (kl == "referer" || kl == "referrer") && referer.is_empty() {
+                            referer = v.trim().to_string();
+                        }
                     }
+                }
+            }
+
+            let (name, logo, group) = pending_meta.take().unwrap_or_else(|| {
+                ("Canal en vivo".to_string(), String::new(), default_group.to_string())
+            });
+
+            if !clean_url.is_empty() && seen_urls.insert(clean_url.to_string()) {
+                let mut obj = json!({
+                    "name": name,
+                    "logo": logo,
+                    "group": group,
+                    "url": clean_url,
+                    "live": true
+                });
+                if !ua.is_empty() {
+                    obj["ua"] = Value::String(ua);
+                }
+                if !referer.is_empty() {
+                    obj["ref"] = Value::String(referer);
+                }
+                channels.push(obj);
+                if channels.len() >= limit {
+                    break;
                 }
             }
         }
@@ -1563,8 +1688,54 @@ pub async fn get_livetv_channels(Query(q): Query<LiveTvQuery>) -> impl IntoRespo
 }
 
 #[derive(Deserialize)]
+pub struct ParseM3uBody {
+    pub content: String,
+    pub name: Option<String>,
+    pub verify: Option<bool>,
+}
+
+pub async fn parse_livetv_m3u_content(Json(body): Json<ParseM3uBody>) -> impl IntoResponse {
+    let default_group = body
+        .name
+        .as_deref()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Mi lista M3U");
+    let parsed = parse_m3u_channels(&body.content, default_group, 2000);
+
+    if body.verify.unwrap_or(false) && !parsed.is_empty() {
+        let probe_client = reqwest::Client::builder()
+            .timeout(Duration::from_millis(2800))
+            .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36")
+            .build()
+            .unwrap_or_default();
+
+        let mut handles = Vec::with_capacity(parsed.len().min(80));
+        for ch in parsed.into_iter().take(80) {
+            let c = probe_client.clone();
+            handles.push(tokio::spawn(async move {
+                let url = ch.get("url").and_then(|v| v.as_str()).unwrap_or("");
+                if check_hls_alive(&c, url).await { Some(ch) } else { None }
+            }));
+        }
+        let mut live = Vec::new();
+        for h in handles {
+            if let Ok(Some(ch)) = h.await {
+                live.push(ch);
+            }
+        }
+        return Json(json!({ "source": "file", "total": live.len(), "channels": live })).into_response();
+    }
+
+    Json(json!({ "source": "file", "total": parsed.len(), "channels": parsed })).into_response()
+}
+
+#[derive(Deserialize)]
 pub struct HlsProxyQuery {
     pub url: Option<String>,
+    pub ua: Option<String>,
+    #[serde(rename = "ref")]
+    pub referer: Option<String>,
 }
 
 fn resolve_relative_url(base: &str, rel: &str) -> String {
@@ -1594,7 +1765,20 @@ fn resolve_relative_url(base: &str, rel: &str) -> String {
     }
 }
 
-fn rewrite_m3u8_playlist(content: &str, base_url: &str) -> String {
+fn build_proxy_url(abs: &str, ua: Option<&str>, referer: Option<&str>) -> String {
+    let mut out = format!("/api/livetv/proxy?url={}", urlencoding::encode(abs));
+    if let Some(u) = ua.filter(|s| !s.is_empty()) {
+        out.push_str("&ua=");
+        out.push_str(&urlencoding::encode(u));
+    }
+    if let Some(r) = referer.filter(|s| !s.is_empty()) {
+        out.push_str("&ref=");
+        out.push_str(&urlencoding::encode(r));
+    }
+    out
+}
+
+fn rewrite_m3u8_playlist(content: &str, base_url: &str, ua: Option<&str>, referer: Option<&str>) -> String {
     content
         .lines()
         .map(|line| {
@@ -1603,7 +1787,6 @@ fn rewrite_m3u8_playlist(content: &str, base_url: &str) -> String {
                 return String::new();
             }
             if trimmed.starts_with('#') {
-                // Rewrite URI="..." inside #EXT-X-KEY or #EXT-X-MAP or #EXT-X-MEDIA
                 if let Some(uri_idx) = trimmed.find("URI=\"") {
                     let prefix = &trimmed[..uri_idx + 5];
                     let rest = &trimmed[uri_idx + 5..];
@@ -1611,13 +1794,13 @@ fn rewrite_m3u8_playlist(content: &str, base_url: &str) -> String {
                         let raw_uri = &rest[..end_q];
                         let suffix = &rest[end_q..];
                         let abs = resolve_relative_url(base_url, raw_uri);
-                        return format!("{}/api/livetv/proxy?url={}{}", prefix, urlencoding::encode(&abs), suffix);
+                        return format!("{}{}{}", prefix, build_proxy_url(&abs, ua, referer), suffix);
                     }
                 }
                 return trimmed.to_string();
             }
             let abs = resolve_relative_url(base_url, trimmed);
-            format!("/api/livetv/proxy?url={}", urlencoding::encode(&abs))
+            build_proxy_url(&abs, ua, referer)
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -1647,7 +1830,15 @@ pub async fn proxy_livetv_hls(Query(q): Query<HlsProxyQuery>) -> Response {
         return (StatusCode::BAD_REQUEST, "URL inválida").into_response();
     };
 
-    let Ok(resp) = proxy_http_client().get(target).send().await else {
+    let mut req = proxy_http_client().get(target);
+    if let Some(ua) = q.ua.as_deref().filter(|s| !s.trim().is_empty()) {
+        req = req.header(header::USER_AGENT, ua.trim());
+    }
+    if let Some(r) = q.referer.as_deref().filter(|s| !s.trim().is_empty()) {
+        req = req.header(header::REFERER, r.trim());
+    }
+
+    let Ok(resp) = req.send().await else {
         return (StatusCode::BAD_GATEWAY, "Canal no disponible").into_response();
     };
 
@@ -1667,38 +1858,34 @@ pub async fn proxy_livetv_hls(Query(q): Query<HlsProxyQuery>) -> Response {
         .unwrap_or("application/octet-stream")
         .to_string();
 
+    let Ok(bytes) = resp.bytes().await else {
+        return (StatusCode::BAD_GATEWAY, "Error leyendo stream").into_response();
+    };
+
     let is_playlist = final_url.contains(".m3u8")
         || ct.contains("mpegurl")
-        || ct.contains("m3u8");
+        || ct.contains("m3u8")
+        || bytes.starts_with(b"#EXTM3U");
 
     if is_playlist {
-        match resp.text().await {
-            Ok(text) => {
-                let rewritten = rewrite_m3u8_playlist(&text, &final_url);
-                Response::builder()
-                    .status(StatusCode::OK)
-                    .header(header::CONTENT_TYPE, "application/vnd.apple.mpegurl; charset=utf-8")
-                    .header(header::CACHE_CONTROL, "no-store")
-                    .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
-                    .body(Body::from(rewritten))
-                    .unwrap()
-            }
-            Err(_) => (StatusCode::BAD_GATEWAY, "Error leyendo playlist").into_response(),
-        }
+        let text = String::from_utf8_lossy(&bytes);
+        let rewritten = rewrite_m3u8_playlist(&text, &final_url, q.ua.as_deref(), q.referer.as_deref());
+        Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, "application/vnd.apple.mpegurl; charset=utf-8")
+            .header(header::CACHE_CONTROL, "no-store")
+            .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+            .body(Body::from(rewritten))
+            .unwrap()
     } else {
-        match resp.bytes().await {
-            Ok(bytes) => {
-                let len = bytes.len();
-                Response::builder()
-                    .status(StatusCode::OK)
-                    .header(header::CONTENT_TYPE, ct)
-                    .header(header::CONTENT_LENGTH, len.to_string())
-                    .header(header::CACHE_CONTROL, "no-store")
-                    .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
-                    .body(Body::from(bytes))
-                    .unwrap()
-            }
-            Err(_) => (StatusCode::BAD_GATEWAY, "Error leyendo segmento").into_response(),
-        }
+        let len = bytes.len();
+        Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, ct)
+            .header(header::CONTENT_LENGTH, len.to_string())
+            .header(header::CACHE_CONTROL, "no-store")
+            .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+            .body(Body::from(bytes))
+            .unwrap()
     }
 }

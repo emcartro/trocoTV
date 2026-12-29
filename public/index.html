@@ -311,6 +311,8 @@
             <button type="button" class="carousel-arrow right" data-scroll-target="rtvcMoviesRow" data-dir="1" aria-label="Desplazar derecha">›</button>
           </div>
         </div>
+        <!-- Catálogos dinámicos de Add-ons Stremio instalados -->
+        <div id="addonCatalogSections"></div>
       </section>
 
       <!-- VISTA 1B: PÁGINA DE CATEGORÍA / SECCIÓN -->
@@ -448,6 +450,7 @@
         <!-- Selector rápido de país / fuente -->
         <div class="genre-strip-bar">
           <div class="genre-pills-scroll" id="livetvSourcePills">
+            <button type="button" class="genre-pill" data-livetv-source="favorites" id="livetvFavPill">⭐ Favoritos (0)</button>
             <button type="button" class="genre-pill active" data-livetv-source="co">🇨🇴 Colombia (RTVC)</button>
             <button type="button" class="genre-pill" data-livetv-source="tdt">📺 TDTChannels</button>
             <button type="button" class="genre-pill" data-livetv-source="spa">🌎 Español</button>
@@ -470,10 +473,14 @@
           <select id="livetvGroupSelect" class="select-input" title="Categoría de canal">
             <option value="">Categoría: Todas</option>
           </select>
-          <form id="customM3uForm" class="inline-form" style="flex:1 1 380px;margin:0;flex-wrap:wrap">
+          <form id="customM3uForm" class="inline-form" style="flex:1 1 420px;margin:0;flex-wrap:wrap">
             <input type="text" id="customM3uNameInput" class="filter-field sm" placeholder="Nombre de lista (ej. Mi IPTV)" autocomplete="off" style="max-width:170px" />
             <input type="url" id="customM3uInput" class="filter-field" placeholder="URL de lista .m3u / .m3u8..." autocomplete="off" required />
             <button type="submit" class="btn btn-primary btn-sm">💾 Guardar y cargar</button>
+            <label class="btn btn-secondary btn-sm file-btn" title="Cargar un archivo local .m3u o .m3u8">
+              📂 Subir .m3u
+              <input type="file" id="customM3uFileInput" accept=".m3u,.m3u8,.txt,text/plain,*/*" hidden />
+            </label>
           </form>
         </div>
 

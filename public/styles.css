@@ -968,6 +968,34 @@ body {
   flex-shrink: 0;
 }
 
+.tv-fav-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.95rem;
+  color: var(--muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.14s ease;
+}
+
+.tv-fav-btn:hover {
+  border-color: var(--coral);
+  color: var(--coral);
+  background: rgba(217, 101, 72, 0.08);
+}
+
+.tv-fav-btn.active {
+  background: rgba(217, 101, 72, 0.14);
+  border-color: var(--coral);
+  color: var(--coral);
+}
+
 .catalog-section {
   margin-bottom: 30px;
 }

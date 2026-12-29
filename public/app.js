@@ -13,7 +13,8 @@ const STORAGE_KEYS = {
   FAVORITES: 'localWebtorFavorites',
   WATCHLIST: 'localWebtorWatchlist',
   WATCHED: 'localWebtorWatched',
-  M3U_LISTS: 'trocoTvSavedM3uLists'
+  M3U_LISTS: 'trocoTvSavedM3uLists',
+  FAV_CHANNELS: 'trocoTvFavoriteChannels'
 };
 
 const IS_NATIVE_OR_IOS = Boolean(
@@ -196,6 +197,7 @@ const els = {
   topMoviesRow: document.getElementById('topMoviesRow'),
   archiveMoviesRow: document.getElementById('archiveMoviesRow'),
   rtvcMoviesRow: document.getElementById('rtvcMoviesRow'),
+  addonCatalogSections: document.getElementById('addonCatalogSections'),
   // Category page
   categoryBackBtn: document.getElementById('categoryBackBtn'),
   categoryTitle: document.getElementById('categoryTitle'),
@@ -205,6 +207,7 @@ const els = {
   categoryFilterBar: document.getElementById('categoryFilterBar'),
   rtvcSectionSelect: document.getElementById('rtvcSectionSelect'),
   // Live TV
+  livetvFavPill: document.getElementById('livetvFavPill'),
   livetvCount: document.getElementById('livetvCount'),
   livetvFiltersToggleBtn: document.getElementById('livetvFiltersToggleBtn'),
   livetvFilterBar: document.getElementById('livetvFilterBar'),
@@ -214,6 +217,7 @@ const els = {
   customM3uForm: document.getElementById('customM3uForm'),
   customM3uNameInput: document.getElementById('customM3uNameInput'),
   customM3uInput: document.getElementById('customM3uInput'),
+  customM3uFileInput: document.getElementById('customM3uFileInput'),
   livetvGrid: document.getElementById('livetvGrid'),
   categoryGenreSelect: document.getElementById('categoryGenreSelect'),
   categoryYearPreset: document.getElementById('categoryYearPreset'),
@@ -1156,7 +1160,7 @@ async function openLocalFilePlayer(filename) {
 }
 
 // --- Catalog (Cinemeta) & Multi-Filter ---
-function createPosterCard(meta) {
+function createPosterCard(meta, opts = {}) {
   const card = document.createElement('div');
   card.className = 'poster-card';
   const year = meta.releaseInfo || meta.year || '';
@@ -1182,7 +1186,10 @@ function createPosterCard(meta) {
     <div class="poster-title" title="${meta.name}">${meta.name}</div>
     <div class="poster-year" title="${subline}">${subline}</div>
   `;
-  card.addEventListener('click', () => openDetailView(meta.type, meta.id));
+  card.addEventListener('click', () => openDetailView(meta.type || 'movie', meta.id, {
+    addonBaseUrl: opts.addonBaseUrl || null,
+    fallbackMeta: meta
+  }));
   return card;
 }
 
@@ -1681,6 +1688,44 @@ async function loadRtvcMoviesRow() {
   }
 }
 
+// --- Live TV Favorite Channels ---
+function loadFavoriteChannels() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.FAV_CHANNELS) || '[]');
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveFavoriteChannels(list) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.FAV_CHANNELS, JSON.stringify(list));
+  } catch { /* ignore */ }
+  updateLiveTvFavPill();
+  scheduleCloudSync();
+}
+
+function isFavoriteChannel(url) {
+  return loadFavoriteChannels().some((c) => c.url === url);
+}
+
+function toggleFavoriteChannel(ch) {
+  const list = loadFavoriteChannels();
+  const exists = list.some((c) => c.url === ch.url);
+  const next = exists
+    ? list.filter((c) => c.url !== ch.url)
+    : [{ name: ch.name, logo: ch.logo || '', group: ch.group || 'Favoritos', url: ch.url, ua: ch.ua || '', ref: ch.ref || '' }, ...list];
+  saveFavoriteChannels(next);
+  return !exists;
+}
+
+function updateLiveTvFavPill() {
+  if (!els.livetvFavPill) return;
+  const count = loadFavoriteChannels().length;
+  els.livetvFavPill.textContent = `⭐ Favoritos (${count})`;
+}
+
 // --- Live TV View ---
 let liveTvReqSeq = 0;
 async function loadLiveTvChannels(source = 'co', customUrl = '') {
@@ -1688,11 +1733,21 @@ async function loadLiveTvChannels(source = 'co', customUrl = '') {
   state.livetvSource = source;
   state.livetvLoaded = true;
   if (els.livetvSearchInput) els.livetvSearchInput.value = '';
-  els.livetvGrid.innerHTML = renderTrocoLoader('Verificando canales en línea', { spanGrid: true });
 
   document.querySelectorAll('#livetvSourcePills .genre-pill').forEach((p) => {
     p.classList.toggle('active', p.dataset.livetvSource === source);
   });
+
+  if (source === 'favorites') {
+    state.livetvChannels = loadFavoriteChannels();
+    const groups = Array.from(new Set(state.livetvChannels.map((c) => c.group || 'General').filter(Boolean))).sort();
+    els.livetvGroupSelect.innerHTML = '<option value="">Categoría: Todas</option>' +
+      groups.map((g) => `<option value="${g.replace(/"/g, '&quot;')}">${g}</option>`).join('');
+    renderLiveTvGrid();
+    return;
+  }
+
+  els.livetvGrid.innerHTML = renderTrocoLoader('Verificando canales en línea', { spanGrid: true });
 
   try {
     const params = new URLSearchParams({ source });
@@ -1728,11 +1783,14 @@ function renderLiveTvGrid() {
   els.livetvGrid.innerHTML = '';
 
   if (list.length === 0) {
-    els.livetvGrid.innerHTML = '<div class="streams-empty" style="grid-column:1/-1">No se encontraron canales con ese filtro.</div>';
+    els.livetvGrid.innerHTML = state.livetvSource === 'favorites'
+      ? '<div class="streams-empty" style="grid-column:1/-1">Aún no tienes canales favoritos. Pulsa ☆ en cualquier canal para guardarlo aquí.</div>'
+      : '<div class="streams-empty" style="grid-column:1/-1">No se encontraron canales con ese filtro.</div>';
     return;
   }
 
   for (const ch of list) {
+    const isFav = isFavoriteChannel(ch.url);
     const card = document.createElement('div');
     card.className = 'tv-channel-card';
     card.innerHTML = `
@@ -1746,9 +1804,21 @@ function renderLiveTvGrid() {
           <span>${ch.group || 'TV Abierta'}</span>
         </div>
       </div>
+      <button type="button" class="tv-fav-btn ${isFav ? 'active' : ''}" title="${isFav ? 'Quitar de canales favoritos' : 'Guardar en canales favoritos'}">${isFav ? '★' : '☆'}</button>
     `;
+    card.querySelector('.tv-fav-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const added = toggleFavoriteChannel(ch);
+      showToast(added ? `⭐ Canal guardado en Favoritos: ${ch.name}` : `Quitado de Favoritos: ${ch.name}`);
+      if (state.livetvSource === 'favorites') {
+        state.livetvChannels = loadFavoriteChannels();
+      }
+      renderLiveTvGrid();
+    });
     card.addEventListener('click', () => {
-      const proxiedUrl = `/api/livetv/proxy?url=${encodeURIComponent(ch.url)}`;
+      let proxiedUrl = `/api/livetv/proxy?url=${encodeURIComponent(ch.url)}`;
+      if (ch.ua) proxiedUrl += `&ua=${encodeURIComponent(ch.ua)}`;
+      if (ch.ref) proxiedUrl += `&ref=${encodeURIComponent(ch.ref)}`;
       playDirectHlsOrVideo({
         title: ch.name,
         subtitle: `${ch.group || 'TV en Vivo'} • Transmisión en directo`,
@@ -1780,7 +1850,7 @@ function saveSavedM3uLists(lists) {
   renderSavedM3uLists();
 }
 
-function renderSavedM3uLists(activeUrl = '') {
+function renderSavedM3uLists(activeKey = '') {
   if (!els.savedM3uPlaylistsBar) return;
   const lists = loadSavedM3uLists();
   if (lists.length === 0) {
@@ -1799,18 +1869,25 @@ function renderSavedM3uLists(activeUrl = '') {
   scroll.appendChild(label);
 
   for (const item of lists) {
+    const itemKey = item.id || item.url || item.name;
+    const isFile = Boolean(item.content);
     const wrap = document.createElement('div');
-    wrap.className = `active-pill-group ${state.livetvSource === 'custom' && activeUrl === item.url ? 'active' : ''}`;
+    wrap.className = `active-pill-group ${(state.livetvSource === 'custom' || state.livetvSource === 'file') && activeKey === itemKey ? 'active' : ''}`;
 
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'active-pill-open';
-    btn.textContent = `📋 ${item.name}`;
-    btn.title = item.url;
+    btn.textContent = `${isFile ? '📄' : '📋'} ${item.name}`;
+    btn.title = isFile ? `Archivo local (${item.name})` : item.url;
     btn.addEventListener('click', () => {
-      if (els.customM3uInput) els.customM3uInput.value = item.url;
-      if (els.customM3uNameInput) els.customM3uNameInput.value = item.name;
-      loadLiveTvChannels('custom', item.url);
+      if (isFile) {
+        loadLiveTvFromM3uContent(item.name, item.content, itemKey);
+      } else {
+        if (els.customM3uInput) els.customM3uInput.value = item.url;
+        if (els.customM3uNameInput) els.customM3uNameInput.value = item.name;
+        loadLiveTvChannels('custom', item.url);
+        renderSavedM3uLists(itemKey);
+      }
     });
 
     const del = document.createElement('button');
@@ -1820,7 +1897,7 @@ function renderSavedM3uLists(activeUrl = '') {
     del.title = 'Eliminar lista guardada';
     del.addEventListener('click', (e) => {
       e.stopPropagation();
-      const next = loadSavedM3uLists().filter((x) => x.url !== item.url);
+      const next = loadSavedM3uLists().filter((x) => (x.id || x.url || x.name) !== itemKey);
       saveSavedM3uLists(next);
       showToast(`Lista eliminada: ${item.name}`);
     });
@@ -1831,6 +1908,64 @@ function renderSavedM3uLists(activeUrl = '') {
   }
   els.savedM3uPlaylistsBar.appendChild(scroll);
 }
+
+async function loadLiveTvFromM3uContent(name, content, activeKey = '') {
+  const reqId = ++liveTvReqSeq;
+  state.livetvSource = 'file';
+  state.livetvLoaded = true;
+  if (els.livetvSearchInput) els.livetvSearchInput.value = '';
+  els.livetvGrid.innerHTML = renderTrocoLoader(`Cargando ${name}`, { spanGrid: true });
+
+  document.querySelectorAll('#livetvSourcePills .genre-pill').forEach((p) => p.classList.remove('active'));
+  renderSavedM3uLists(activeKey);
+
+  try {
+    const res = await fetch('/api/livetv/parse-m3u', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, content, verify: false })
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (reqId !== liveTvReqSeq) return;
+    state.livetvChannels = data.channels || [];
+
+    const groups = Array.from(new Set(state.livetvChannels.map((c) => c.group || 'General').filter(Boolean))).sort();
+    els.livetvGroupSelect.innerHTML = '<option value="">Categoría: Todas</option>' +
+      groups.map((g) => `<option value="${g.replace(/"/g, '&quot;')}">${g}</option>`).join('');
+
+    renderLiveTvGrid();
+    showToast(`📄 ${name}: ${state.livetvChannels.length} canales cargados`);
+  } catch (err) {
+    if (reqId !== liveTvReqSeq) return;
+    els.livetvGrid.innerHTML = `<div class="streams-empty" style="grid-column:1/-1">No se pudo leer el archivo M3U (${err.message}).</div>`;
+  }
+}
+
+els.customM3uFileInput?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const content = await file.text();
+    if (!content.includes('#EXTM3U') && !content.includes('#EXTINF')) {
+      showToast('⚠️ El archivo no parece una lista .m3u / .m3u8 válida');
+      return;
+    }
+    const baseName = els.customM3uNameInput?.value.trim() || file.name.replace(/\.(m3u8?|txt)$/i, '');
+    const id = `file:${baseName}`;
+    if (content.length <= 450_000) {
+      const lists = loadSavedM3uLists().filter((x) => (x.id || x.url || x.name) !== id);
+      lists.unshift({ id, name: baseName, content, savedAt: Date.now() });
+      saveSavedM3uLists(lists.slice(0, 20));
+    } else {
+      showToast('Archivo muy grande: se cargará en esta sesión sin guardar en navegador');
+    }
+    await loadLiveTvFromM3uContent(baseName, content, id);
+  } catch {
+    showToast('❌ Error al leer el archivo local');
+  }
+});
 
 document.querySelectorAll('#livetvSourcePills .genre-pill').forEach((pill) => {
   pill.addEventListener('click', () => {
@@ -1856,6 +1991,7 @@ els.customM3uForm?.addEventListener('submit', (e) => {
   loadLiveTvChannels('custom', url);
 });
 renderSavedM3uLists();
+updateLiveTvFavPill();
 
 function getFilteredCategoryItems(cat) {
   if (!cat) return [];
@@ -1915,6 +2051,8 @@ function renderCategoryGrid() {
         els.categoryGrid.appendChild(createArchivePosterCard(item));
       } else if (cat.source === 'rtvc') {
         els.categoryGrid.appendChild(createRtvcPosterCard(item));
+      } else if (cat.source === 'addon') {
+        els.categoryGrid.appendChild(createPosterCard(item, { addonBaseUrl: cat.addonBaseUrl }));
       } else {
         els.categoryGrid.appendChild(createPosterCard(item));
       }
@@ -1925,6 +2063,134 @@ function renderCategoryGrid() {
     ? `${visible.length} de ${cat.items.length} títulos`
     : `${cat.items.length} títulos`;
   els.categoryLoadMoreWrap.classList.toggle('hidden', !cat.hasMore);
+}
+
+async function openAddonCategoryView({ addonBaseUrl, addonName, type, catalogId, title }) {
+  state.activeCategory = {
+    key: `addon:${addonBaseUrl}:${type}:${catalogId}`,
+    title: title || catalogId,
+    badge: addonName || 'Add-on Stremio',
+    source: 'addon',
+    addonBaseUrl,
+    type,
+    catalogId,
+    genre: '',
+    yearPreset: '',
+    yearCustom: '',
+    sort: 'popular',
+    minRating: '',
+    country: '',
+    person: '',
+    hideWatched: false,
+    skip: 0,
+    items: [],
+    seenIds: new Set(),
+    loading: false,
+    hasMore: true
+  };
+
+  els.categoryTitle.textContent = state.activeCategory.title;
+  els.categoryBadge.textContent = state.activeCategory.badge;
+  els.categoryCount.textContent = '';
+  els.rtvcSectionSelect?.classList.add('hidden');
+  els.categoryGenreSelect.value = '';
+  els.categoryGenreSelect.classList.remove('hidden');
+  els.categoryMinRatingSelect.value = '';
+  els.categoryMinRatingSelect.classList.remove('hidden');
+  els.categoryCountrySelect.value = '';
+  els.categoryCountrySelect.classList.remove('hidden');
+  els.categoryPersonInput.value = '';
+  els.categoryPersonInput.classList.remove('hidden');
+  els.categoryYearPreset.value = '';
+  els.categoryYearInput.value = '';
+  els.categorySortSelect.value = 'popular';
+  els.categoryHideWatchedCb.checked = false;
+  els.categoryLoadMoreWrap.classList.add('hidden');
+
+  switchView('category');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  await loadCategoryItems({ reset: true });
+}
+
+async function loadAddonCatalogSections() {
+  if (!els.addonCatalogSections) return;
+  const catalogEntries = [];
+  for (const addon of state.addons || []) {
+    const cats = Array.isArray(addon.manifest?.catalogs) ? addon.manifest.catalogs : [];
+    for (const c of cats) {
+      if (!c?.id || !c?.type) continue;
+      const reqExtra = Array.isArray(c.extraRequired) ? c.extraRequired : [];
+      const extraArr = Array.isArray(c.extra) ? c.extra : [];
+      const requiresSearch = reqExtra.includes('search') || extraArr.some((e) => e?.name === 'search' && e?.isRequired);
+      if (requiresSearch) continue;
+      catalogEntries.push({
+        addonBaseUrl: addon.baseUrl,
+        addonName: addon.manifest?.name || 'Add-on',
+        type: c.type,
+        catalogId: c.id,
+        title: c.name || `${c.id} (${c.type})`
+      });
+      if (catalogEntries.length >= 6) break;
+    }
+    if (catalogEntries.length >= 6) break;
+  }
+
+  els.addonCatalogSections.innerHTML = '';
+  if (catalogEntries.length === 0) return;
+
+  for (let i = 0; i < catalogEntries.length; i++) {
+    const entry = catalogEntries[i];
+    const rowId = `addonCatalogRow_${i}`;
+    const sec = document.createElement('div');
+    sec.className = 'catalog-section';
+    sec.innerHTML = `
+      <div class="section-header clickable" role="button" tabindex="0" title="Ver catálogo completo: ${entry.title}">
+        <h2>${entry.title} <span class="section-chevron">›</span></h2>
+        <div class="section-header-right">
+          <span class="section-badge">🧩 ${entry.addonName}</span>
+          <span class="section-see-all">Ver todo →</span>
+        </div>
+      </div>
+      <div class="carousel-wrap">
+        <button type="button" class="carousel-arrow left" aria-label="Desplazar izquierda">‹</button>
+        <div id="${rowId}" class="poster-row">${renderTrocoLoader('Cargando')}</div>
+        <button type="button" class="carousel-arrow right" aria-label="Desplazar derecha">›</button>
+      </div>
+    `;
+    const hdr = sec.querySelector('.section-header');
+    hdr.addEventListener('click', () => openAddonCategoryView(entry));
+    const rowEl = sec.querySelector(`#${rowId}`);
+    sec.querySelector('.carousel-arrow.left').addEventListener('click', () => {
+      rowEl.scrollBy({ left: -Math.max(320, Math.round(rowEl.clientWidth * 0.82)), behavior: 'smooth' });
+    });
+    sec.querySelector('.carousel-arrow.right').addEventListener('click', () => {
+      rowEl.scrollBy({ left: Math.max(320, Math.round(rowEl.clientWidth * 0.82)), behavior: 'smooth' });
+    });
+    els.addonCatalogSections.appendChild(sec);
+
+    (async () => {
+      try {
+        const qs = new URLSearchParams({
+          baseUrl: entry.addonBaseUrl,
+          type: entry.type,
+          id: entry.catalogId
+        });
+        const res = await fetch(`/api/addon/catalog?${qs.toString()}`);
+        const data = await res.json();
+        const metas = (data.metas || []).slice(0, 24);
+        if (metas.length === 0) {
+          sec.remove();
+          return;
+        }
+        rowEl.innerHTML = '';
+        for (const m of metas) {
+          rowEl.appendChild(createPosterCard({ ...m, type: m.type || entry.type }, { addonBaseUrl: entry.addonBaseUrl }));
+        }
+      } catch {
+        sec.remove();
+      }
+    })();
+  }
 }
 
 async function openCategoryView(categoryKey, initialGenre = '') {
@@ -2006,6 +2272,20 @@ async function loadCategoryItems({ reset = false } = {}) {
       const data = await res.json();
       batch = data.metas || [];
       cat.hasMore = false;
+    } else if (cat.source === 'addon') {
+      const params = new URLSearchParams({
+        baseUrl: cat.addonBaseUrl,
+        type: cat.type,
+        id: cat.catalogId
+      });
+      if (cat.genre) params.set('genre', cat.genre);
+      if (cat.skip > 0) params.set('skip', String(cat.skip));
+      const res = await fetch(`/api/addon/catalog?${params.toString()}`);
+      if (!res.ok) throw new Error('Error cargando catálogo del add-on');
+      const data = await res.json();
+      batch = (data.metas || []).map((m) => ({ ...m, type: m.type || cat.type }));
+      if (batch.length < 15) cat.hasMore = false;
+      cat.skip += batch.length;
     } else {
       const exactYearStr = (cat.yearCustom || cat.yearPreset || '').trim();
       const useCinemetaYearCatalog = /^\d{4}$/.test(exactYearStr) && !cat.genre;
@@ -2270,7 +2550,7 @@ els.clearSearchBtn.addEventListener('click', () => {
 });
 
 // --- Detail View (Movie / Series + Episodes + Add-on Streams) ---
-async function openDetailView(type, id, { archiveMovie = null } = {}) {
+async function openDetailView(type, id, { archiveMovie = null, addonBaseUrl = null, fallbackMeta = null } = {}) {
   switchView('detail');
   if (els.detailBackBtn) {
     if (state.previousView === 'category' && state.activeCategory) {
@@ -2285,7 +2565,7 @@ async function openDetailView(type, id, { archiveMovie = null } = {}) {
   state.currentArchiveMovie = archiveMovie;
   state.selectedEpisodeId = null;
 
-  els.detailTitle.textContent = archiveMovie?.name || 'Cargando...';
+  els.detailTitle.textContent = archiveMovie?.name || fallbackMeta?.name || 'Cargando...';
   els.detailSubmeta.textContent = '';
   els.detailGenres.innerHTML = '';
   els.detailDescription.textContent = '';
@@ -2296,16 +2576,29 @@ async function openDetailView(type, id, { archiveMovie = null } = {}) {
 
   try {
     let meta = null;
-    try {
-      const res = await fetch(`/api/meta/${type}/${encodeURIComponent(id)}`);
-      if (res.ok) {
-        const data = await res.json();
-        meta = data.meta || null;
-      }
-    } catch { /* fallback to archiveMovie */ }
+    const isImdbId = String(id || '').startsWith('tt');
+    if (!isImdbId && addonBaseUrl) {
+      try {
+        const qs = new URLSearchParams({ baseUrl: addonBaseUrl, type, id });
+        const r = await fetch(`/api/addon/meta?${qs.toString()}`);
+        if (r.ok) {
+          const d = await r.json();
+          meta = d.meta || null;
+        }
+      } catch { /* fallback */ }
+    }
+    if (!meta && (type === 'movie' || type === 'series')) {
+      try {
+        const res = await fetch(`/api/meta/${type}/${encodeURIComponent(id)}`);
+        if (res.ok) {
+          const data = await res.json();
+          meta = data.meta || null;
+        }
+      } catch { /* fallback */ }
+    }
 
-    if (!meta && archiveMovie) {
-      meta = archiveMovie;
+    if (!meta && (archiveMovie || fallbackMeta)) {
+      meta = archiveMovie || fallbackMeta;
     } else if (meta && archiveMovie) {
       meta = { ...archiveMovie, ...meta, archiveId: archiveMovie.archiveId };
     }
@@ -2666,7 +2959,25 @@ function playSelectedStream(s, displayTitle) {
     };
     addSource(s.infoHash);
   } else if (s.url) {
-    window.open(s.url, '_blank', 'noopener');
+    const reqHeaders = s.behaviorHints?.proxyHeaders?.request || {};
+    const ua = reqHeaders['User-Agent'] || reqHeaders['user-agent'] || '';
+    const ref = reqHeaders['Referer'] || reqHeaders['referer'] || '';
+    const isHlsOrProxied = s.url.includes('.m3u8') || Boolean(ua || ref);
+    let playUrl = s.url;
+    if (isHlsOrProxied) {
+      playUrl = `/api/livetv/proxy?url=${encodeURIComponent(s.url)}`;
+      if (ua) playUrl += `&ua=${encodeURIComponent(ua)}`;
+      if (ref) playUrl += `&ref=${encodeURIComponent(ref)}`;
+    }
+    playDirectHlsOrVideo({
+      title: displayTitle || s.name || 'Stream directo',
+      subtitle: `${s._addonName || 'Add-on'} • Stream directo`,
+      poster: state.currentMeta?.poster || '',
+      streamUrl: playUrl,
+      sourceLabel: `🧩 ${s._addonName || 'Add-on'}`,
+      badge: s.url.includes('.m3u8') ? 'HLS Directo' : 'HTTP Directo',
+      isLive: false
+    });
   } else {
     showToast('Esta fuente no contiene un InfoHash ni URL reproducible.');
   }
@@ -4832,7 +5143,8 @@ function collectSyncPayload() {
       priorityLang: localStorage.getItem(STORAGE_KEYS.PRIORITY_LANG) || '',
       subSize: localStorage.getItem(STORAGE_KEYS.SUB_SIZE) || 'sub-md',
       langPrefs,
-      m3uLists: loadSavedM3uLists()
+      m3uLists: loadSavedM3uLists(),
+      favChannels: loadFavoriteChannels()
     }
   };
 }
@@ -4884,6 +5196,10 @@ function applySyncedPayload(data) {
     if (Array.isArray(p.m3uLists)) {
       localStorage.setItem(STORAGE_KEYS.M3U_LISTS, JSON.stringify(p.m3uLists));
       renderSavedM3uLists();
+    }
+    if (Array.isArray(p.favChannels)) {
+      localStorage.setItem(STORAGE_KEYS.FAV_CHANNELS, JSON.stringify(p.favChannels));
+      updateLiveTvFavPill();
     }
   } catch { /* ignore */ }
   getConnectionBudgetInfo();
@@ -5078,7 +5394,7 @@ els.logoutBtn?.addEventListener('click', async () => {
 async function init() {
   loadAddonsFromStorage();
   renderInstalledAddons();
-  loadDefaultAddonsFromConfig(false);
+  loadDefaultAddonsFromConfig(false).then(() => loadAddonCatalogSections());
   syncLangSettingsUI();
 
   try {
