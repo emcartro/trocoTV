@@ -34,84 +34,123 @@ body {
   display: none !important;
 }
 
-/* App Shell */
+/* App Shell — Apple TV / Netflix Top-Nav Architecture */
 .app-shell {
   display: flex;
+  flex-direction: column;
   min-height: 100vh;
 }
 
-/* Left Navigation Rail (Stremio style) */
-.nav-rail {
-  width: 78px;
-  flex-shrink: 0;
-  background: var(--bg-rail);
-  border-right: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 16px 8px;
-  gap: 20px;
+.tv-navbar {
   position: sticky;
   top: 0;
-  height: 100vh;
-  z-index: 40;
+  z-index: 50;
+  background: rgba(255, 253, 248, 0.86);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.tv-nav-left {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+
+.tv-nav-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .nav-brand {
-  width: 44px;
-  height: 44px;
-  border-radius: 13px;
   border: none;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 2px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.brand-play {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
   background: linear-gradient(135deg, var(--primary), var(--coral));
   color: #fff;
-  font-size: 1.1rem;
-  cursor: pointer;
-  display: flex;
+  font-size: 0.88rem;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 6px 20px rgba(15, 163, 177, 0.35);
+  box-shadow: 0 4px 12px rgba(13, 138, 152, 0.28);
+}
+
+.brand-text {
+  font-size: 1.08rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--bg-rail);
 }
 
 .nav-items {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.nav-items::-webkit-scrollbar {
+  display: none;
 }
 
 .nav-item {
-  width: 100%;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 12px;
-  color: rgba(246, 241, 231, 0.76);
-  padding: 10px 4px;
+  border-radius: 999px;
+  color: var(--muted);
+  padding: 6px 13px;
   cursor: pointer;
-  display: flex;
-  flex-direction: column;
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  transition: all 0.15s;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: 0.86rem;
+  font-weight: 600;
+  transition: all 0.16s ease;
 }
 
 .nav-item:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.12);
+  color: var(--text);
+  background: rgba(13, 138, 152, 0.08);
 }
 
 .nav-item.active {
   color: #fff;
-  background: rgba(255, 255, 255, 0.22);
-  border-color: rgba(255, 255, 255, 0.4);
+  background: var(--bg-rail);
+  border-color: var(--bg-rail);
+  box-shadow: 0 4px 12px rgba(11, 79, 92, 0.22);
 }
 
 .nav-icon {
-  font-size: 1.25rem;
+  font-size: 0.92rem;
+  display: none;
 }
 
 .nav-label {
-  font-size: 0.68rem;
-  font-weight: 500;
+  font-size: 0.85rem;
+  font-weight: 600;
 }
 
 .app-main {
@@ -121,51 +160,39 @@ body {
   flex-direction: column;
 }
 
-/* Topbar */
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  background: rgba(255, 253, 248, 0.9);
-  backdrop-filter: blur(14px);
-  border-bottom: 1px solid var(--border);
-  padding: 12px 24px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-}
-
 .search-box {
-  flex: 1;
-  max-width: 680px;
+  width: 260px;
+  max-width: 100%;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 4px 6px 4px 14px;
-  transition: border-color 0.15s;
+  padding: 3px 5px 3px 12px;
+  transition: border-color 0.18s ease, width 0.22s ease, box-shadow 0.18s ease;
 }
 
 .search-box:focus-within {
   border-color: var(--primary);
+  width: 330px;
+  box-shadow: 0 0 0 3px rgba(13, 138, 152, 0.12);
 }
 
 .search-icon {
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   opacity: 0.7;
 }
 
 .search-box input {
   flex: 1;
+  min-width: 0;
   background: transparent;
   border: none;
   color: var(--text);
-  font-size: 0.92rem;
+  font-size: 0.86rem;
   outline: none;
-  padding: 6px 4px;
+  padding: 5px 2px;
 }
 
 .topbar-actions {
@@ -310,8 +337,282 @@ body {
 
 /* View Sections */
 .view-section {
-  padding: 24px;
+  padding: 20px 28px 36px;
   flex: 1;
+}
+
+/* Apple TV+ / Netflix Featured Hero Banner */
+.featured-hero {
+  position: relative;
+  width: 100%;
+  min-height: 360px;
+  border-radius: 20px;
+  overflow: hidden;
+  margin-bottom: 22px;
+  border: 1px solid var(--border);
+  box-shadow: 0 18px 40px rgba(11, 79, 92, 0.16);
+  display: flex;
+  align-items: flex-end;
+  background: var(--bg-rail);
+}
+
+.featured-hero-bg {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center 22%;
+  transition: opacity 0.4s ease, transform 0.6s ease;
+}
+
+.featured-hero-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    95deg,
+    rgba(11, 79, 92, 0.94) 0%,
+    rgba(11, 79, 92, 0.72) 44%,
+    rgba(11, 79, 92, 0.18) 100%
+  ),
+  linear-gradient(
+    0deg,
+    rgba(11, 79, 92, 0.85) 0%,
+    rgba(11, 79, 92, 0) 55%
+  );
+}
+
+.featured-hero-content {
+  position: relative;
+  z-index: 2;
+  max-width: 600px;
+  padding: 32px 36px;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.featured-hero-kicker {
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #fde68a;
+}
+
+.featured-hero-title {
+  font-size: clamp(1.6rem, 3.2vw, 2.6rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.25);
+}
+
+.featured-hero-meta {
+  font-size: 0.9rem;
+  color: rgba(255, 253, 248, 0.88);
+  font-weight: 500;
+}
+
+.featured-hero-desc {
+  font-size: 0.92rem;
+  color: rgba(255, 253, 248, 0.84);
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.featured-hero-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.btn-hero-play {
+  background: #fffdf8;
+  color: var(--bg-rail);
+  font-weight: 700;
+  padding: 11px 22px;
+  border-radius: 999px;
+  font-size: 0.92rem;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
+}
+
+.btn-hero-play:hover {
+  background: #fff;
+  transform: translateY(-1px);
+}
+
+.btn-hero-secondary {
+  background: rgba(255, 253, 248, 0.18);
+  color: #fff;
+  border: 1px solid rgba(255, 253, 248, 0.42);
+  backdrop-filter: blur(8px);
+  font-weight: 600;
+  padding: 11px 20px;
+  border-radius: 999px;
+  font-size: 0.92rem;
+}
+
+.btn-hero-secondary:hover {
+  background: rgba(255, 253, 248, 0.3);
+}
+
+.featured-hero-nav {
+  position: absolute;
+  right: 22px;
+  bottom: 22px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hero-arrow-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(11, 79, 92, 0.55);
+  backdrop-filter: blur(6px);
+  color: #fff;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hero-arrow-btn:hover {
+  background: rgba(11, 79, 92, 0.85);
+}
+
+.hero-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hero-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.4);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.hero-dot.active {
+  width: 22px;
+  background: #fff;
+}
+
+/* Genre Quick Pills Bar */
+.genre-strip-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.genre-pills-scroll {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+}
+
+.genre-pills-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.genre-pill {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.genre-pill:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.genre-pill.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+/* Carousel Wrapper with Netflix/Apple TV Floating Arrows */
+.carousel-wrap {
+  position: relative;
+}
+
+.carousel-arrow {
+  position: absolute;
+  top: 42%;
+  transform: translateY(-50%);
+  z-index: 6;
+  width: 38px;
+  height: 62px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(255, 253, 248, 0.92);
+  backdrop-filter: blur(8px);
+  color: var(--bg-rail);
+  font-size: 1.6rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 18px rgba(11, 79, 92, 0.16);
+  opacity: 0;
+  transition: opacity 0.18s ease, background 0.15s ease, transform 0.15s ease;
+}
+
+.carousel-wrap:hover .carousel-arrow {
+  opacity: 1;
+}
+
+.carousel-arrow:hover {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.carousel-arrow.left {
+  left: -10px;
+}
+
+.carousel-arrow.right {
+  right: -10px;
+}
+
+.section-chevron {
+  display: inline-block;
+  color: var(--primary);
+  margin-left: 2px;
+  transition: transform 0.16s ease;
+}
+
+.section-header.clickable:hover .section-chevron {
+  transform: translateX(4px);
 }
 
 /* Catalog / Discover */
@@ -2086,51 +2387,79 @@ body {
   }
 }
 
+@media (max-width: 1024px) {
+  .tv-navbar {
+    padding: 10px 16px;
+    gap: 10px;
+  }
+
+  .search-box {
+    width: 190px;
+  }
+
+  .search-box:focus-within {
+    width: 240px;
+  }
+
+  .hide-sm {
+    display: none;
+  }
+}
+
 @media (max-width: 768px) {
   body {
     padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
   }
 
-  .app-shell {
-    flex-direction: column;
+  .tv-navbar {
+    padding: 10px 12px;
+    gap: 8px;
   }
 
-  /* Fixed bottom navigation bar on mobile so ALL menu options are always reachable */
-  .nav-rail {
+  .tv-nav-left {
+    gap: 8px;
+  }
+
+  .brand-text {
+    display: none;
+  }
+
+  .tv-nav-right {
+    flex: 1;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+
+  .search-box {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    padding: 3px 4px 3px 10px;
+  }
+
+  .search-box:focus-within {
+    width: auto;
+  }
+
+  .search-box input {
+    font-size: 0.84rem;
+  }
+
+  /* Fixed bottom tab bar on mobile (Apple TV / Netflix mobile style) */
+  .nav-items {
     position: fixed;
     top: auto;
     bottom: 0;
     left: 0;
     right: 0;
     width: 100%;
-    height: auto;
-    flex-direction: row;
-    justify-content: flex-start;
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
-    border-right: none;
     border-top: 1px solid rgba(255, 255, 255, 0.15);
     background: rgba(11, 79, 92, 0.97);
     backdrop-filter: blur(14px);
     z-index: 90;
-    gap: 4px;
-  }
-
-  .nav-brand {
-    display: none;
-  }
-
-  .nav-items {
-    flex-direction: row;
-    width: 100%;
     justify-content: space-around;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
     gap: 4px;
-  }
-
-  .nav-items::-webkit-scrollbar {
-    display: none;
   }
 
   .nav-item {
@@ -2138,9 +2467,19 @@ body {
     min-width: 58px;
     padding: 6px 6px;
     border-radius: 10px;
+    flex-direction: column;
+    gap: 3px;
+    color: rgba(246, 241, 231, 0.78);
+  }
+
+  .nav-item.active {
+    background: rgba(255, 255, 255, 0.22);
+    border-color: rgba(255, 255, 255, 0.35);
+    color: #fff;
   }
 
   .nav-icon {
+    display: block;
     font-size: 1.1rem;
   }
 
@@ -2149,13 +2488,22 @@ body {
     white-space: nowrap;
   }
 
-  .topbar {
-    padding: 10px 12px;
-    gap: 8px;
+  .featured-hero {
+    min-height: 290px;
+    border-radius: 16px;
   }
 
-  .search-box {
-    padding: 3px 4px 3px 10px;
+  .featured-hero-content {
+    padding: 20px 18px;
+  }
+
+  .featured-hero-nav {
+    right: 12px;
+    bottom: 12px;
+  }
+
+  .carousel-arrow {
+    display: none;
   }
 
   .search-box input {

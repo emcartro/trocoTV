@@ -8,72 +8,130 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- Barra lateral estilo Stremio -->
-    <nav class="nav-rail" aria-label="Navegación principal">
-      <button type="button" class="nav-brand" id="navBrandBtn" title="trocoTV">
-        <span>▶</span>
-      </button>
+    <!-- Barra de navegación superior estilo Apple TV / Netflix -->
+    <header class="tv-navbar" aria-label="Navegación principal">
+      <div class="tv-nav-left">
+        <button type="button" class="nav-brand" id="navBrandBtn" title="trocoTV Inicio">
+          <span class="brand-play">▶</span>
+          <span class="brand-text">trocoTV</span>
+        </button>
 
-      <div class="nav-items">
-        <button type="button" class="nav-item active" data-view="discover" title="Descubrir catálogo">
-          <span class="nav-icon">🎬</span>
-          <span class="nav-label">Descubrir</span>
-        </button>
-        <button type="button" class="nav-item" data-view="library" title="Mi Biblioteca (Favoritos, Para ver, Vistas, Descargas)">
-          <span class="nav-icon">📚</span>
-          <span class="nav-label">Biblioteca</span>
-        </button>
-        <button type="button" class="nav-item" data-view="torrent" title="Abrir Magnet / .torrent">
-          <span class="nav-icon">🧲</span>
-          <span class="nav-label">Torrent</span>
-        </button>
-        <button type="button" class="nav-item" data-view="addons" title="Complementos Stremio">
-          <span class="nav-icon">🧩</span>
-          <span class="nav-label">Add-ons</span>
-        </button>
-        <button type="button" class="nav-item" data-view="settings" title="Opciones de idiomas y reproducción">
-          <span class="nav-icon">⚙️</span>
-          <span class="nav-label">Opciones</span>
-        </button>
-        <button type="button" class="nav-item hidden" id="navPlayerBtn" data-view="player" title="Reproductor activo">
-          <span class="nav-icon">📺</span>
-          <span class="nav-label">Reproductor</span>
-        </button>
+        <nav class="nav-items" id="primaryNavItems">
+          <button type="button" class="nav-item active" data-view="discover" title="Inicio">
+            <span class="nav-icon">🏠</span>
+            <span class="nav-label">Inicio</span>
+          </button>
+          <button type="button" class="nav-item" data-category-nav="popular-movies" title="Películas">
+            <span class="nav-icon">🎬</span>
+            <span class="nav-label">Películas</span>
+          </button>
+          <button type="button" class="nav-item" data-category-nav="popular-series" title="Series">
+            <span class="nav-icon">📺</span>
+            <span class="nav-label">Series</span>
+          </button>
+          <button type="button" class="nav-item" data-category-nav="top-movies" title="Top IMDb">
+            <span class="nav-icon">⭐</span>
+            <span class="nav-label">Top IMDb</span>
+          </button>
+          <button type="button" class="nav-item" data-category-nav="archive-movies" title="Cine clásico">
+            <span class="nav-icon">🏛</span>
+            <span class="nav-label">Clásicos</span>
+          </button>
+          <button type="button" class="nav-item" data-view="library" title="Mi Lista (Favoritos, Para ver, Vistas, Descargas)">
+            <span class="nav-icon">📚</span>
+            <span class="nav-label">Mi Lista</span>
+          </button>
+          <button type="button" class="nav-item" data-view="torrent" title="Abrir Magnet / .torrent">
+            <span class="nav-icon">🧲</span>
+            <span class="nav-label">Torrent</span>
+          </button>
+          <button type="button" class="nav-item" data-view="addons" title="Complementos Stremio">
+            <span class="nav-icon">🧩</span>
+            <span class="nav-label">Add-ons</span>
+          </button>
+          <button type="button" class="nav-item" data-view="settings" title="Opciones de idiomas y reproducción">
+            <span class="nav-icon">⚙️</span>
+            <span class="nav-label">Opciones</span>
+          </button>
+          <button type="button" class="nav-item hidden" id="navPlayerBtn" data-view="player" title="Reproductor activo">
+            <span class="nav-icon">▶</span>
+            <span class="nav-label">Reproductor</span>
+          </button>
+        </nav>
       </div>
-    </nav>
 
-    <!-- Contenido principal -->
-    <div class="app-main">
-      <!-- Barra superior -->
-      <header class="topbar">
+      <div class="tv-nav-right">
         <form id="globalSearchForm" class="search-box">
           <span class="search-icon">🔍</span>
           <input
             type="search"
             id="globalSearchInput"
-            placeholder="Buscar películas, series, o pegar Magnet / InfoHash / URL .torrent..."
+            placeholder="Buscar títulos, Magnet o InfoHash..."
             autocomplete="off"
           />
-          <button type="submit" class="btn btn-primary btn-sm">Buscar</button>
+          <button type="submit" class="btn btn-primary btn-xs">Ir</button>
         </form>
 
         <div class="topbar-actions">
           <label class="btn btn-secondary btn-sm file-btn" title="Abrir archivo .torrent">
-            📂 .torrent
+            📂 <span class="hide-sm">.torrent</span>
             <input type="file" id="topFileInput" accept=".torrent" hidden />
           </label>
           <button type="button" id="accountBtn" class="btn btn-primary btn-sm" title="Cuenta y sincronización">
             👤 Iniciar sesión
           </button>
         </div>
-      </header>
+      </div>
+    </header>
 
+    <!-- Contenido principal -->
+    <div class="app-main">
       <div id="activeTorrentsBar" class="active-bar hidden"></div>
 
-      <!-- VISTA 1: DESCUBRIR (Catálogo estilo Stremio) -->
+      <!-- VISTA 1: INICIO / DESCUBRIR (Estilo Apple TV / Netflix) -->
       <section id="discoverView" class="view-section">
-        <!-- Barra de filtros avanzados -->
-        <form id="catalogFilterForm" class="filter-bar">
+        <!-- Hero destacado estilo Apple TV+ / Netflix -->
+        <div id="featuredHero" class="featured-hero hidden">
+          <div id="heroBg" class="featured-hero-bg"></div>
+          <div class="featured-hero-scrim"></div>
+          <div class="featured-hero-content">
+            <div class="featured-hero-kicker">✨ Destacado hoy</div>
+            <h1 id="heroTitle" class="featured-hero-title"></h1>
+            <div id="heroMeta" class="featured-hero-meta"></div>
+            <p id="heroDesc" class="featured-hero-desc"></p>
+            <div class="featured-hero-actions">
+              <button type="button" id="heroPlayBtn" class="btn btn-hero-play">▶ Ver ahora</button>
+              <button type="button" id="heroWatchlistBtn" class="btn btn-hero-secondary">+ Mi lista</button>
+            </div>
+          </div>
+          <div class="featured-hero-nav">
+            <button type="button" id="heroPrevBtn" class="hero-arrow-btn" aria-label="Anterior">‹</button>
+            <div id="heroDots" class="hero-dots"></div>
+            <button type="button" id="heroNextBtn" class="hero-arrow-btn" aria-label="Siguiente">›</button>
+          </div>
+        </div>
+
+        <!-- Píldoras rápidas de género + botón de filtros avanzados -->
+        <div class="genre-strip-bar">
+          <div class="genre-pills-scroll" id="quickGenrePills">
+            <button type="button" class="genre-pill active" data-quick-genre="">✨ Todo</button>
+            <button type="button" class="genre-pill" data-quick-genre="Action">Acción</button>
+            <button type="button" class="genre-pill" data-quick-genre="Comedy">Comedia</button>
+            <button type="button" class="genre-pill" data-quick-genre="Drama">Drama</button>
+            <button type="button" class="genre-pill" data-quick-genre="Sci-Fi">Ciencia Ficción</button>
+            <button type="button" class="genre-pill" data-quick-genre="Thriller">Suspenso</button>
+            <button type="button" class="genre-pill" data-quick-genre="Horror">Terror</button>
+            <button type="button" class="genre-pill" data-quick-genre="Animation">Animación</button>
+            <button type="button" class="genre-pill" data-quick-genre="Adventure">Aventura</button>
+            <button type="button" class="genre-pill" data-quick-genre="Crime">Crimen</button>
+            <button type="button" class="genre-pill" data-quick-genre="Fantasy">Fantasía</button>
+            <button type="button" class="genre-pill" data-quick-genre="Romance">Romance</button>
+          </div>
+          <button type="button" id="toggleFiltersBtn" class="btn btn-secondary btn-sm">🎛 Filtros</button>
+        </div>
+
+        <!-- Barra de filtros avanzados (plegable para mantener Inicio limpio) -->
+        <form id="catalogFilterForm" class="filter-bar hidden">
           <select id="filterType" class="select-input" title="Tipo">
             <option value="all">Todo</option>
             <option value="movie">Películas</option>
@@ -129,62 +187,82 @@
             <h2>Seguir viendo</h2>
             <button type="button" id="clearHistoryBtn" class="btn btn-secondary btn-xs">Limpiar historial</button>
           </div>
-          <div id="continueWatchingRow" class="poster-row"></div>
+          <div class="carousel-wrap">
+            <button type="button" class="carousel-arrow left" data-scroll-target="continueWatchingRow" data-dir="-1" aria-label="Desplazar izquierda">‹</button>
+            <div id="continueWatchingRow" class="poster-row"></div>
+            <button type="button" class="carousel-arrow right" data-scroll-target="continueWatchingRow" data-dir="1" aria-label="Desplazar derecha">›</button>
+          </div>
         </div>
 
         <!-- Películas populares -->
         <div class="catalog-section">
           <div class="section-header clickable" data-category-key="popular-movies" role="button" tabindex="0" title="Ver todas las películas populares">
-            <h2>Películas populares</h2>
+            <h2>Películas populares <span class="section-chevron">›</span></h2>
             <div class="section-header-right">
               <span class="section-badge">Cinemeta</span>
               <span class="section-see-all">Ver todo →</span>
             </div>
           </div>
-          <div id="popularMoviesRow" class="poster-row">
-            <div class="row-loading"><div class="spinner"></div></div>
+          <div class="carousel-wrap">
+            <button type="button" class="carousel-arrow left" data-scroll-target="popularMoviesRow" data-dir="-1" aria-label="Desplazar izquierda">‹</button>
+            <div id="popularMoviesRow" class="poster-row">
+              <div class="row-loading"><div class="spinner"></div></div>
+            </div>
+            <button type="button" class="carousel-arrow right" data-scroll-target="popularMoviesRow" data-dir="1" aria-label="Desplazar derecha">›</button>
           </div>
         </div>
 
         <!-- Series populares -->
         <div class="catalog-section">
           <div class="section-header clickable" data-category-key="popular-series" role="button" tabindex="0" title="Ver todas las series populares">
-            <h2>Series populares</h2>
+            <h2>Series populares <span class="section-chevron">›</span></h2>
             <div class="section-header-right">
               <span class="section-badge">Cinemeta</span>
               <span class="section-see-all">Ver todo →</span>
             </div>
           </div>
-          <div id="popularSeriesRow" class="poster-row">
-            <div class="row-loading"><div class="spinner"></div></div>
+          <div class="carousel-wrap">
+            <button type="button" class="carousel-arrow left" data-scroll-target="popularSeriesRow" data-dir="-1" aria-label="Desplazar izquierda">‹</button>
+            <div id="popularSeriesRow" class="poster-row">
+              <div class="row-loading"><div class="spinner"></div></div>
+            </div>
+            <button type="button" class="carousel-arrow right" data-scroll-target="popularSeriesRow" data-dir="1" aria-label="Desplazar derecha">›</button>
           </div>
         </div>
 
         <!-- Películas mejor valoradas -->
         <div class="catalog-section">
           <div class="section-header clickable" data-category-key="top-movies" role="button" tabindex="0" title="Ver todas las mejor valoradas">
-            <h2>Mejor valoradas</h2>
+            <h2>Mejor valoradas <span class="section-chevron">›</span></h2>
             <div class="section-header-right">
               <span class="section-badge">IMDb Top</span>
               <span class="section-see-all">Ver todo →</span>
             </div>
           </div>
-          <div id="topMoviesRow" class="poster-row">
-            <div class="row-loading"><div class="spinner"></div></div>
+          <div class="carousel-wrap">
+            <button type="button" class="carousel-arrow left" data-scroll-target="topMoviesRow" data-dir="-1" aria-label="Desplazar izquierda">‹</button>
+            <div id="topMoviesRow" class="poster-row">
+              <div class="row-loading"><div class="spinner"></div></div>
+            </div>
+            <button type="button" class="carousel-arrow right" data-scroll-target="topMoviesRow" data-dir="1" aria-label="Desplazar derecha">›</button>
           </div>
         </div>
 
         <!-- Cine clásico de dominio público (Internet Archive) -->
         <div class="catalog-section">
           <div class="section-header clickable" data-category-key="archive-movies" role="button" tabindex="0" title="Ver todo el cine clásico">
-            <h2>Cine clásico (Dominio público)</h2>
+            <h2>Cine clásico (Dominio público) <span class="section-chevron">›</span></h2>
             <div class="section-header-right">
               <span class="section-badge">Internet Archive · 1 clic</span>
               <span class="section-see-all">Ver todo →</span>
             </div>
           </div>
-          <div id="archiveMoviesRow" class="poster-row">
-            <div class="row-loading"><div class="spinner"></div></div>
+          <div class="carousel-wrap">
+            <button type="button" class="carousel-arrow left" data-scroll-target="archiveMoviesRow" data-dir="-1" aria-label="Desplazar izquierda">‹</button>
+            <div id="archiveMoviesRow" class="poster-row">
+              <div class="row-loading"><div class="spinner"></div></div>
+            </div>
+            <button type="button" class="carousel-arrow right" data-scroll-target="archiveMoviesRow" data-dir="1" aria-label="Desplazar derecha">›</button>
           </div>
         </div>
       </section>

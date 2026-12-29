@@ -38,6 +38,10 @@ const state = {
   streamViewMode: 'table',   // 'table' | 'cards'
   // Category page state
   activeCategory: null,
+  // Featured Hero carousel
+  heroItems: [],
+  heroIndex: 0,
+  heroTimer: null,
   // Library
   libraryTabs: document.querySelectorAll('.lib-tab[data-lib-tab]'),
   countFav: document.getElementById('countFav'),
@@ -102,6 +106,7 @@ const els = {
   // Nav & views
   navBrandBtn: document.getElementById('navBrandBtn'),
   navItems: document.querySelectorAll('.nav-item[data-view]'),
+  categoryNavItems: document.querySelectorAll('.nav-item[data-category-nav]'),
   navPlayerBtn: document.getElementById('navPlayerBtn'),
   views: {
     discover: document.getElementById('discoverView'),
@@ -144,6 +149,17 @@ const els = {
   logoutBtn: document.getElementById('logoutBtn'),
   syncStatusText: document.getElementById('syncStatusText'),
   // Discover
+  featuredHero: document.getElementById('featuredHero'),
+  heroBg: document.getElementById('heroBg'),
+  heroTitle: document.getElementById('heroTitle'),
+  heroMeta: document.getElementById('heroMeta'),
+  heroDesc: document.getElementById('heroDesc'),
+  heroPlayBtn: document.getElementById('heroPlayBtn'),
+  heroWatchlistBtn: document.getElementById('heroWatchlistBtn'),
+  heroPrevBtn: document.getElementById('heroPrevBtn'),
+  heroNextBtn: document.getElementById('heroNextBtn'),
+  heroDots: document.getElementById('heroDots'),
+  toggleFiltersBtn: document.getElementById('toggleFiltersBtn'),
   catalogFilterForm: document.getElementById('catalogFilterForm'),
   filterType: document.getElementById('filterType'),
   filterGenre: document.getElementById('filterGenre'),
@@ -478,8 +494,11 @@ function switchView(viewName) {
     el.classList.toggle('hidden', key !== viewName);
   }
   els.navItems.forEach((btn) => {
-    const isDiscoverChild = viewName === 'category' && btn.dataset.view === 'discover';
-    btn.classList.toggle('active', btn.dataset.view === viewName || isDiscoverChild);
+    btn.classList.toggle('active', btn.dataset.view === viewName);
+  });
+  els.categoryNavItems.forEach((btn) => {
+    const activeCatKey = viewName === 'category' ? state.activeCategory?.key : null;
+    btn.classList.toggle('active', Boolean(activeCatKey && btn.dataset.categoryNav === activeCatKey));
   });
 
   if (viewName === 'discover' && !state.catalogLoaded) {
@@ -498,7 +517,109 @@ function switchView(viewName) {
 els.navItems.forEach((btn) => {
   btn.addEventListener('click', () => switchView(btn.dataset.view));
 });
+els.categoryNavItems.forEach((btn) => {
+  btn.addEventListener('click', () => openCategoryView(btn.dataset.categoryNav));
+});
 els.navBrandBtn.addEventListener('click', () => switchView('discover'));
+
+// Toggle collapsible advanced filter bar
+els.toggleFiltersBtn?.addEventListener('click', () => {
+  els.catalogFilterForm.classList.toggle('hidden');
+  els.toggleFiltersBtn.classList.toggle('btn-primary', !els.catalogFilterForm.classList.contains('hidden'));
+  els.toggleFiltersBtn.classList.toggle('btn-secondary', els.catalogFilterForm.classList.contains('hidden'));
+});
+
+// Quick genre pills (Apple TV / Netflix style)
+document.querySelectorAll('#quickGenrePills .genre-pill').forEach((pill) => {
+  pill.addEventListener('click', () => {
+    const g = pill.dataset.quickGenre || '';
+    document.querySelectorAll('#quickGenrePills .genre-pill').forEach((p) => p.classList.toggle('active', p === pill));
+    if (!g) {
+      els.filterGenre.value = '';
+      els.searchResultsSection.classList.add('hidden');
+      return;
+    }
+    openCategoryView('popular-movies', g);
+  });
+});
+
+// Carousel left/right scroll arrows
+document.querySelectorAll('.carousel-arrow').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const target = document.getElementById(btn.dataset.scrollTarget);
+    if (!target) return;
+    const dir = Number(btn.dataset.dir) || 1;
+    const step = Math.max(320, Math.round(target.clientWidth * 0.82));
+    target.scrollBy({ left: dir * step, behavior: 'smooth' });
+  });
+});
+
+// Featured Hero Banner (Apple TV+ / Netflix)
+function renderHeroSlide(idx) {
+  const items = state.heroItems;
+  if (!items.length || !els.featuredHero) return;
+  state.heroIndex = ((idx % items.length) + items.length) % items.length;
+  const item = items[state.heroIndex];
+
+  els.featuredHero.classList.remove('hidden');
+  const bgUrl = item.background || item.poster || '';
+  els.heroBg.style.backgroundImage = bgUrl ? `url('${bgUrl}')` : '';
+  els.heroTitle.textContent = item.name || '';
+  const bits = [];
+  if (item.releaseInfo || item.year) bits.push(item.releaseInfo || item.year);
+  if (item.imdbRating) bits.push(`★ ${item.imdbRating} IMDb`);
+  if (Array.isArray(item.genres) && item.genres.length) bits.push(item.genres.slice(0, 3).join(' · '));
+  els.heroMeta.textContent = bits.join('  •  ');
+  els.heroDesc.textContent = item.description || 'Explora fuentes disponibles y reproduce en segundos en trocoTV.';
+
+  const inWl = isInList(STORAGE_KEYS.WATCHLIST, item.type || 'movie', item.id);
+  els.heroWatchlistBtn.textContent = inWl ? '✓ En mi lista' : '+ Mi lista';
+
+  els.heroDots.innerHTML = '';
+  items.forEach((_, i) => {
+    const dot = document.createElement('button');
+    dot.type = 'button';
+    dot.className = `hero-dot ${i === state.heroIndex ? 'active' : ''}`;
+    dot.setAttribute('aria-label', `Destacado ${i + 1}`);
+    dot.addEventListener('click', () => renderHeroSlide(i));
+    els.heroDots.appendChild(dot);
+  });
+}
+
+function startHeroAutoplay() {
+  clearInterval(state.heroTimer);
+  if (state.heroItems.length <= 1) return;
+  state.heroTimer = setInterval(() => {
+    if (state.activeView === 'discover') {
+      renderHeroSlide(state.heroIndex + 1);
+    }
+  }, 9000);
+}
+
+els.heroPlayBtn?.addEventListener('click', () => {
+  const item = state.heroItems[state.heroIndex];
+  if (item) openDetailView(item.type || 'movie', item.id);
+});
+
+els.heroWatchlistBtn?.addEventListener('click', () => {
+  const item = state.heroItems[state.heroIndex];
+  if (!item) return;
+  const added = toggleInList(STORAGE_KEYS.WATCHLIST, {
+    id: item.id,
+    type: item.type || 'movie',
+    name: item.name,
+    poster: item.poster || '',
+    year: item.releaseInfo || item.year || '',
+    imdbRating: item.imdbRating || ''
+  });
+  els.heroWatchlistBtn.textContent = added ? '✓ En mi lista' : '+ Mi lista';
+  showToast(added ? `Añadido a Mi Lista: ${item.name}` : `Quitado de Mi Lista: ${item.name}`);
+});
+
+els.heroPrevBtn?.addEventListener('click', () => renderHeroSlide(state.heroIndex - 1));
+els.heroNextBtn?.addEventListener('click', () => renderHeroSlide(state.heroIndex + 1));
+els.featuredHero?.addEventListener('mouseenter', () => clearInterval(state.heroTimer));
+els.featuredHero?.addEventListener('mouseleave', () => startHeroAutoplay());
 
 // --- Continue Watching (History) ---
 function loadHistory() {
@@ -1001,7 +1122,7 @@ els.resetFiltersBtn.addEventListener('click', () => {
   els.searchResultsSection.classList.add('hidden');
 });
 
-async function fetchCatalogRow(type, catalogId, targetEl) {
+async function fetchCatalogRow(type, catalogId, targetEl, { feedHero = false } = {}) {
   try {
     const res = await fetch(`/api/catalog/${type}/${catalogId}`);
     if (!res.ok) throw new Error('Error de catálogo');
@@ -1010,6 +1131,17 @@ async function fetchCatalogRow(type, catalogId, targetEl) {
     targetEl.innerHTML = '';
     for (const m of metas) {
       targetEl.appendChild(createPosterCard({ ...m, type }));
+    }
+    if (feedHero && metas.length > 0) {
+      const heroCandidates = metas
+        .filter((m) => m.background || m.poster)
+        .slice(0, 5)
+        .map((m) => ({ ...m, type }));
+      if (heroCandidates.length > 0) {
+        state.heroItems = heroCandidates;
+        renderHeroSlide(0);
+        startHeroAutoplay();
+      }
     }
   } catch {
     targetEl.innerHTML = '<div class="muted small" style="padding:16px">No se pudo cargar este catálogo.</div>';
@@ -1062,14 +1194,14 @@ const CATALOG_SECTIONS = {
   }
 };
 
-async function openCategoryView(categoryKey) {
+async function openCategoryView(categoryKey, initialGenre = '') {
   const cfg = CATALOG_SECTIONS[categoryKey];
   if (!cfg) return;
 
   state.activeCategory = {
     key: categoryKey,
     ...cfg,
-    genre: '',
+    genre: cfg.source === 'cinemeta' ? initialGenre : '',
     skip: 0,
     items: [],
     seenIds: new Set(),
@@ -1080,7 +1212,7 @@ async function openCategoryView(categoryKey) {
   els.categoryTitle.textContent = cfg.title;
   els.categoryBadge.textContent = cfg.badge;
   els.categoryCount.textContent = '';
-  els.categoryGenreSelect.value = '';
+  els.categoryGenreSelect.value = state.activeCategory.genre;
   els.categoryGenreSelect.classList.toggle('hidden', cfg.source !== 'cinemeta');
   els.categoryLoadMoreWrap.classList.add('hidden');
 
@@ -1254,7 +1386,7 @@ async function loadDiscoverCatalog() {
   state.catalogLoaded = true;
   renderContinueWatching();
   await Promise.all([
-    fetchCatalogRow('movie', 'top', els.popularMoviesRow),
+    fetchCatalogRow('movie', 'top', els.popularMoviesRow, { feedHero: true }),
     fetchCatalogRow('series', 'top', els.popularSeriesRow),
     fetchCatalogRow('movie', 'imdbRating', els.topMoviesRow),
     loadArchiveMoviesRow()
