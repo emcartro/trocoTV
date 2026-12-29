@@ -2821,6 +2821,9 @@ body {
     padding: 8px 12px;
     gap: 8px;
     flex-wrap: wrap;
+    background: #fffdf8;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 
   .tv-nav-left {
@@ -3145,36 +3148,75 @@ body {
     justify-content: center;
   }
 
-  /* Compact touch-friendly player overlays on mobile portrait */
-  .video-top-overlay {
-    padding: 8px 10px 18px;
-    gap: 8px;
+  /* Clean 3-band portrait mobile player: top bar above video, unobstructed 16:9 video, controls cleanly below video */
+  .media-stage:not(:fullscreen) {
+    aspect-ratio: auto;
+    max-height: none;
+    display: flex;
+    flex-direction: column;
+    background: #0b2630;
+    border-radius: 14px;
+    overflow: hidden;
   }
 
-  .overlay-pills .telemetry-pill {
+  .media-stage:not(:fullscreen) video {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    background: #000;
+  }
+
+  .media-stage:not(:fullscreen) .video-top-overlay {
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    background: #0b2630;
+    padding: 8px 10px;
+    gap: 8px;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .media-stage:not(:fullscreen) .overlay-submeta,
+  .media-stage:not(:fullscreen) .overlay-pills .telemetry-pill,
+  .media-stage:not(:fullscreen) #streamModeBadge {
     display: none;
   }
 
-  .video-bottom-overlay {
-    padding: 18px 10px 8px;
-    gap: 6px;
+  .media-stage:not(:fullscreen) .video-bottom-overlay {
+    position: relative;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    background: #0b2630;
+    padding: 10px;
+    gap: 8px;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
   }
 
   .controls-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .controls-group {
+    width: 100%;
+    justify-content: flex-start;
+    flex-wrap: wrap;
     gap: 6px;
   }
 
   .controls-group.right {
     width: 100%;
-    overflow-x: auto;
-    flex-wrap: nowrap;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    padding-bottom: 2px;
-  }
-
-  .controls-group.right::-webkit-scrollbar {
-    display: none;
+    overflow-x: visible;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-bottom: 0;
   }
 
   .volume-range {
@@ -3182,14 +3224,18 @@ body {
   }
 
   .overlay-select {
-    max-width: 135px;
-    font-size: 0.74rem;
-    padding: 4px 6px;
+    max-width: 160px;
+    font-size: 0.76rem;
+    padding: 5px 7px;
   }
 
   .overlay-btn {
-    padding: 5px 8px;
-    font-size: 0.76rem;
+    padding: 6px 9px;
+    font-size: 0.78rem;
+  }
+
+  .big-play-btn {
+    top: 42%;
   }
 }
 

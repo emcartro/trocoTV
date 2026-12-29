@@ -1478,7 +1478,7 @@ async fn start_hls_session(
         "-max_muxing_queue_size", "1024",
         "-f", "hls",
         "-hls_time", "4",
-        "-hls_list_size", "10",
+        "-hls_list_size", "20",
         "-hls_flags", "delete_segments+append_list+independent_segments",
         "-hls_segment_filename", &seg_pattern.to_string_lossy(),
         &playlist_path.to_string_lossy(),

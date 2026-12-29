@@ -4146,8 +4146,36 @@ async function startVideoPlayback({ startSec = 0, audioTrack = state.audioTrackI
         // Native HLS (iOS Safari / macOS Safari)
         els.videoPlayer.src = data.playlistUrl;
       } else if (window.Hls && window.Hls.isSupported()) {
-        // Android Chrome / Desktop MSE
-        const hls = new window.Hls({ lowLatencyMode: false, backBufferLength: 30 });
+        // Android Chrome / WebView / Desktop MSE — generous buffer & auto-recovery
+        const hls = new window.Hls({
+          enableWorker: true,
+          lowLatencyMode: false,
+          liveSyncDurationCount: 5,
+          liveMaxLatencyDurationCount: 16,
+          maxBufferLength: 60,
+          maxMaxBufferLength: 120,
+          backBufferLength: 30,
+          maxBufferHole: 1.5,
+          manifestLoadingTimeOut: 18000,
+          levelLoadingTimeOut: 18000,
+          fragLoadingTimeOut: 25000,
+          manifestLoadingMaxRetry: 5,
+          levelLoadingMaxRetry: 8,
+          fragLoadingMaxRetry: 8,
+          fragLoadingRetryDelay: 1200
+        });
+        let netRec = 0;
+        let medRec = 0;
+        hls.on(window.Hls.Events.ERROR, (_, errData) => {
+          if (!errData?.fatal) return;
+          if (errData.type === window.Hls.ErrorTypes.NETWORK_ERROR && netRec < 5) {
+            netRec++;
+            hls.startLoad();
+          } else if (errData.type === window.Hls.ErrorTypes.MEDIA_ERROR && medRec < 3) {
+            medRec++;
+            hls.recoverMediaError();
+          }
+        });
         hls.loadSource(data.playlistUrl);
         hls.attachMedia(els.videoPlayer);
         state.hlsInstance = hls;
